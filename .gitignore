@@ -1,0 +1,38 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# 后端构建产物
+backend/target
+target
+*.class
+*.jar
+
+# 密钥与本地覆盖配置
+.env
+.env.*
+!.env.example
+
+# 本地私有笔记
+untitled-1.txt
