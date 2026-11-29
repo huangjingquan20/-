@@ -1,4 +1,4 @@
-﻿﻿<template>
+<template>
   <main class="chat-app">
     <header class="chat-header">
       <router-link to="/" class="brand">
@@ -26,7 +26,7 @@
         >
           <span class="conversation-icon">{{ item.icon }}</span>
           <span v-if="editingId !== item.id" class="conversation-copy">
-            <strong>
+            <strong :title="item.title">
               <span v-if="item.pinned" class="pin-mark" title="已置顶">📌</span
               >{{ item.title }}
             </strong>
@@ -88,6 +88,19 @@
             <div v-if="message.role === 'ai'" class="message-avatar"><img src="@/assets/ai_head.jpg" alt="心晴"></div>
             <div class="bubble">
               {{ message.text }}
+              <div v-if="message.references && message.references.length" class="article-refs">
+                <p class="ref-label">📚 相关文章</p>
+                <div
+                  v-for="ref in message.references"
+                  :key="ref.id"
+                  class="ref-card"
+                  @click="openArticle(ref.id)"
+                >
+                  <strong>{{ ref.title }}</strong>
+                  <small>{{ ref.category }}</small>
+                  <p>{{ ref.summary }}</p>
+                </div>
+              </div>
               <small v-if="message.time">{{ message.time }}</small>
               <span v-if="message.role === 'ai'" class="bubble-actions">
                 <button type="button" @click.stop="copyMessage(message)">复制</button>
@@ -127,6 +140,18 @@
         </p>
       </section>
     </div>
+
+    <el-dialog v-model="articleDialogVisible" :title="currentArticle?.title" width="680px">
+      <div v-if="currentArticle" style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center;">
+        <el-tag size="small" type="primary">{{ currentArticle?.category }}</el-tag>
+        <span v-if="currentArticle?.tags" style="font-size: 12px; color: #6b7280;">
+          标签：{{ currentArticle.tags }}
+        </span>
+      </div>
+      <div class="detail-content" style="max-height: 60vh; overflow-y: auto;">
+        {{ currentArticle?.content || currentArticle?.summary || '暂无文章内容' }}
+      </div>
+    </el-dialog>
   </main>
 </template>
 
@@ -170,6 +195,9 @@ const lastAiId = computed(() => {
   }
   return null;
 });
+
+const articleDialogVisible = ref(false);
+const currentArticle = ref(null);
 
 function formatTime(date = new Date()) {
   return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
@@ -401,6 +429,7 @@ function mapHistoryEntry(entry) {
     id: entry.id ?? `${entry.role}-${entry.createdAt}`,
     role: entry.role === 'assistant' ? 'ai' : 'user',
     text: entry.content,
+    references: entry.references || [],
     time: new Date(entry.createdAt).toLocaleTimeString('zh-CN', {
       hour: '2-digit',
       minute: '2-digit',
@@ -460,6 +489,18 @@ async function copyMessage(message) {
   }
 }
 
+async function openArticle(articleId) {
+  articleDialogVisible.value = true;
+  currentArticle.value = null;
+  try {
+    const article = await request(`/knowledge/article/${articleId}`, { auth: true });
+    currentArticle.value = article;
+  } catch (error) {
+    ElMessage.error('文章加载失败');
+    articleDialogVisible.value = false;
+  }
+}
+
 /** 重新生成最后一条回复：先清空气泡，再让后端删掉这条并重新流式生成。 */
 async function regenerate() {
   if (sending.value || !conversationId.value) return;
@@ -489,6 +530,10 @@ async function regenerate() {
           const message = target();
           if (message) message.text = streamedText;
           scrollToBottom();
+        },
+        reference(payload) {
+          const message = target();
+          if (message) message.references = payload.articles || [];
         },
       },
     );
@@ -603,6 +648,10 @@ async function sendMessage(text) {
           const target = assistantMessage();
           if (target) target.text = streamedText;
           scrollToBottom();
+        },
+        reference(payload) {
+          const target = assistantMessage();
+          if (target) target.references = payload.articles || [];
         },
       },
     );
@@ -727,7 +776,7 @@ onMounted(() => {
   min-height: 0;
   flex: 1;
   margin: 0 auto;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 280px 1fr;
   grid-template-rows: minmax(0, 1fr);
   background: #fff;
   box-shadow: 0 8px 30px #1e293b08;
@@ -1110,5 +1159,56 @@ onMounted(() => {
     padding-left: 16px;
     padding-right: 16px;
   }
+}
+
+.article-refs {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e5e7eb;
+}
+.ref-label {
+  margin: 0 0 8px;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ref-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  background: #f9fafb;
+}
+.ref-card:hover {
+  border-color: #818cf8;
+  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.12);
+}
+.ref-card strong {
+  color: #1f2937;
+  font-size: 13px;
+}
+.ref-card small {
+  color: #9ca3af;
+  font-size: 11px;
+}
+.ref-card p {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-content {
+  white-space: pre-wrap;
+  color: #53646a;
+  line-height: 1.9;
 }
 </style>

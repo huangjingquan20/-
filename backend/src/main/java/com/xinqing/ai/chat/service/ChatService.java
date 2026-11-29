@@ -3,6 +3,8 @@ package com.xinqing.ai.chat.service;
 import com.xinqing.ai.chat.dto.ConversationMessageResponse;
 import com.xinqing.ai.chat.dto.RenameConversationRequest;
 import com.xinqing.ai.chat.mapper.ChatMapper;
+import com.xinqing.ai.knowledge.model.KnowledgeArticle;
+import com.xinqing.ai.knowledge.service.ArticleService;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -39,14 +41,34 @@ public class ChatService {
 
   private final ChatMapper chatMapper;
   private final ChatClient chatClient;
+  private final ArticleService articleService;
 
-  public ChatService(ChatMapper chatMapper, ChatClient chatClient) {
+  public ChatService(ChatMapper chatMapper, ChatClient chatClient, ArticleService articleService) {
     this.chatMapper = chatMapper;
     this.chatClient = chatClient;
+    this.articleService = articleService;
   }
 
   /** 一轮对话的上下文：会话标识、展示名称和本轮用户消息。 */
   public record ConversationTicket(Long conversationId, String title, String message) {}
+
+  public record RelatedArticle(Long id, String title, String summary, String category) {
+    public static RelatedArticle from(KnowledgeArticle article) {
+      return new RelatedArticle(
+        article.getId(),
+        article.getTitle(),
+        article.getSummary(),
+        article.getCategory()
+      );
+    }
+  }
+
+  public List<RelatedArticle> findRelatedArticles(String userMessage) {
+    return articleService.matchByMessage(userMessage, 1)
+      .stream()
+      .map(RelatedArticle::from)
+      .toList();
+  }
 
   /** 开启一轮对话：按需创建会话、校验归属并落库用户消息。 */
   @Transactional
@@ -71,7 +93,7 @@ public class ChatService {
       }
     }
 
-    saveMessage(conversationId, userId, "user", message);
+    saveMessage(conversationId, userId, "user", message, null);
     chatMapper.touchConversation(conversationId, userId);
     return new ConversationTicket(conversationId, title, message);
   }
@@ -112,14 +134,14 @@ public class ChatService {
       });
   }
 
-  /** 保存 AI 回复到数据库 */
+  /** 保存 AI 回复及推荐文章到数据库 */
   @Transactional
-  public void saveReply(Long userId, ConversationTicket ticket, String reply) {
+  public void saveReply(Long userId, ConversationTicket ticket, String reply, Long articleId) {
     if (reply == null || reply.isBlank()) {
       log.warn("AI 回复内容为空，跳过保存");
       return;
     }
-    saveMessage(ticket.conversationId(), userId, "assistant", reply);
+    saveMessage(ticket.conversationId(), userId, "assistant", reply, articleId);
     chatMapper.touchConversation(ticket.conversationId(), userId);
   }
 
@@ -186,16 +208,27 @@ public class ChatService {
     if (!"assistant".equalsIgnoreCase(last.getRole())) {
       throw new IllegalArgumentException("最后一条不是 AI 回复，无法重新生成");
     }
+    String lastUserMessage = chatMapper.findLastUserMessage(conversationId);
     chatMapper.deleteMessage(last.getId());
-    return new ConversationTicket(conversationId, title, "");
+    return new ConversationTicket(conversationId, title, lastUserMessage != null ? lastUserMessage : "");
   }
 
   private static ConversationMessageResponse toMessage(ChatMapper.ConversationMessageRow row) {
+    List<RelatedArticle> refs = List.of();
+    if (row.getArticleId() != null && row.getArticleTitle() != null) {
+      refs = List.of(new RelatedArticle(
+        row.getArticleId(),
+        row.getArticleTitle(),
+        row.getArticleSummary(),
+        row.getArticleCategory()
+      ));
+    }
     return new ConversationMessageResponse(
       row.getId(),
       row.getRole(),
       row.getContent(),
-      row.getCreatedAt()
+      row.getCreatedAt(),
+      refs
     );
   }
 
@@ -215,12 +248,13 @@ public class ChatService {
       : flattened.substring(0, TITLE_MAX_LENGTH);
   }
 
-  private void saveMessage(Long conversationId, Long userId, String role, String content) {
+  private void saveMessage(Long conversationId, Long userId, String role, String content, Long articleId) {
     ChatMapper.ChatRecord message = new ChatMapper.ChatRecord();
     message.setConversationId(conversationId);
     message.setUserId(userId);
     message.setRole(role);
     message.setContent(content);
+    message.setArticleId(articleId);
     chatMapper.saveMessage(message);
   }
 }

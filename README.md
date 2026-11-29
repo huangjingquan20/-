@@ -28,12 +28,59 @@
 
 ## 本地运行
 
+### 1. 启动后端（Spring Boot）
+
+**前置环境：**
+
+- JDK 17+
+- Maven 3.6+
+- MySQL 8.0+
+
+**第一步：创建数据库**
+
+登录 MySQL 执行：
+
+```sql
+CREATE DATABASE IF NOT EXISTS psychological_ai
+  DEFAULT CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+```
+
+**第二步：填写本地配置**
+
+打开 `backend/src/main/resources/application-local.yml`，填入你的真实配置：
+
+```yaml
+spring:
+  datasource:
+    password: 你的MySQL密码
+  ai:
+    openai:
+      api-key: 你的DeepSeek API Key
+```
+
+> 这个文件已加入 `.gitignore`，不会被提交到 Git。
+
+**第三步：启动后端服务**
+
+```powershell
+cd "D:\Administrator\project\心理咨询助手\ai_code\ai-vue\backend"
+mvn spring-boot:run
+```
+
+应用启动后：
+- 端口：`8081`
+- 会自动执行 `schema.sql` 建表（`CREATE TABLE IF NOT EXISTS`）
+- 开发模式下会自动创建演示账号：普通用户 `user / 123456`、管理员 `admin / admin123`
+
+### 2. 启动前端
+
 ```bash
 npm install
 npm run dev
 ```
 
-开发服务器端口为 `5174`，需要同时启动 `backend` 目录下的 Spring Boot 服务（`8081`）。
+开发服务器端口为 `5174`，默认通过 `http://localhost:8081/api` 访问后端（可通过环境变量 `VITE_API_BASE_URL` 覆盖）。
 
 生产构建：
 

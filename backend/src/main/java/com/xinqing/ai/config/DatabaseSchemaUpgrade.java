@@ -38,6 +38,11 @@ public class DatabaseSchemaUpgrade implements CommandLineRunner {
       "user_type",
       "INT NOT NULL DEFAULT 0 COMMENT '0普通用户 1管理员' AFTER role"
     );
+    addColumnIfMissing(
+      "chat_message",
+      "article_id",
+      "BIGINT NULL COMMENT '推荐的相关知识库文章ID' AFTER content"
+    );
   }
 
   private void addColumnIfMissing(String table, String column, String definition) {

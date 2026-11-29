@@ -147,6 +147,23 @@ public class ChatController {
     try {
       emitter.send(buildSseEvent("start", ticketPayload(ticket)));
 
+      List<ChatService.RelatedArticle> relatedArticles = chatService.findRelatedArticles(
+        ticket.message()
+      );
+      if (!relatedArticles.isEmpty()) {
+        List<Map<String, Object>> refs = relatedArticles.stream()
+          .map(a -> {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", a.id());
+            m.put("title", a.title());
+            m.put("summary", a.summary());
+            m.put("category", a.category());
+            return m;
+          })
+          .toList();
+        emitter.send(buildSseEvent("reference", Map.of("articles", refs)));
+      }
+
       StringBuilder fullReply = new StringBuilder();
       chatService.streamReply(ticket).subscribe(
         chunk -> {
@@ -161,7 +178,8 @@ public class ChatController {
         () -> {
           String reply = fullReply.toString().trim();
           if (!reply.isBlank()) {
-            chatService.saveReply(userId, ticket, reply);
+            Long matchedArticleId = relatedArticles.isEmpty() ? null : relatedArticles.get(0).id();
+            chatService.saveReply(userId, ticket, reply, matchedArticleId);
           }
           sendQuietly(emitter, "done", ticketPayload(ticket));
           emitter.complete();

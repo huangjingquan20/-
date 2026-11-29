@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS chat_message (
     user_id BIGINT NOT NULL,
     role VARCHAR(20) NOT NULL,
     content TEXT NOT NULL,
+    article_id BIGINT NULL COMMENT '推荐的相关知识库文章ID',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_message_conversation (conversation_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

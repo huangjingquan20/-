@@ -34,5 +34,8 @@ target
 .env.*
 !.env.example
 
+# 本地开发配置（含真实密码/Key，切勿提交）
+application-local.yml
+
 # 本地私有笔记
 untitled-1.txt

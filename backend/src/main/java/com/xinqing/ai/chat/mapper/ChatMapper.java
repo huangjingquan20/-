@@ -24,8 +24,8 @@ public interface ChatMapper {
 
   @Insert(
     """
-    INSERT INTO chat_message (conversation_id, user_id, role, content)
-    VALUES (#{conversationId}, #{userId}, #{role}, #{content})
+    INSERT INTO chat_message (conversation_id, user_id, role, content, article_id)
+    VALUES (#{conversationId}, #{userId}, #{role}, #{content}, #{articleId})
     """
   )
   void saveMessage(ChatRecord record);
@@ -103,12 +103,18 @@ public interface ChatMapper {
 
   @Select(
     """
-    SELECT CASE WHEN LOWER(role) IN ('assistant', 'model', 'ai', 'bot') THEN 'assistant' ELSE 'user' END AS role,
-           content,
-           created_at AS createdAt
-    FROM chat_message
-    WHERE conversation_id = #{conversationId}
-    ORDER BY created_at ASC, id ASC
+    SELECT cm.id,
+           CASE WHEN LOWER(cm.role) IN ('assistant', 'model', 'ai', 'bot') THEN 'assistant' ELSE 'user' END AS role,
+           cm.content,
+           cm.created_at AS createdAt,
+           cm.article_id AS articleId,
+           ka.title AS articleTitle,
+           ka.summary AS articleSummary,
+           ka.category AS articleCategory
+    FROM chat_message cm
+    LEFT JOIN knowledge_article ka ON cm.article_id = ka.id
+    WHERE cm.conversation_id = #{conversationId}
+    ORDER BY cm.created_at ASC, cm.id ASC
     """
   )
   List<ConversationMessageRow> findMessages(@Param("conversationId") Long conversationId);
@@ -121,14 +127,19 @@ public interface ChatMapper {
     """
     <script>
     SELECT * FROM (
-      SELECT id,
-             CASE WHEN LOWER(role) IN ('assistant', 'model', 'ai', 'bot') THEN 'assistant' ELSE 'user' END AS role,
-             content,
-             created_at AS createdAt
-      FROM chat_message
-      WHERE conversation_id = #{conversationId}
-      <if test="beforeId != null">AND id &lt; #{beforeId}</if>
-      ORDER BY id DESC
+      SELECT cm.id,
+             CASE WHEN LOWER(cm.role) IN ('assistant', 'model', 'ai', 'bot') THEN 'assistant' ELSE 'user' END AS role,
+             cm.content,
+             cm.created_at AS createdAt,
+             cm.article_id AS articleId,
+             ka.title AS articleTitle,
+             ka.summary AS articleSummary,
+             ka.category AS articleCategory
+      FROM chat_message cm
+      LEFT JOIN knowledge_article ka ON cm.article_id = ka.id
+      WHERE cm.conversation_id = #{conversationId}
+      <if test="beforeId != null">AND cm.id &lt; #{beforeId}</if>
+      ORDER BY cm.id DESC
       LIMIT #{limit}
     ) recent
     ORDER BY recent.id ASC
@@ -140,6 +151,16 @@ public interface ChatMapper {
     @Param("beforeId") Long beforeId,
     @Param("limit") int limit
   );
+
+  @Select(
+    """
+    SELECT content FROM chat_message
+    WHERE conversation_id = #{conversationId} AND LOWER(role) = 'user'
+    ORDER BY id DESC
+    LIMIT 1
+    """
+  )
+  String findLastUserMessage(@Param("conversationId") Long conversationId);
 
   @Select(
     """
@@ -178,7 +199,7 @@ public interface ChatMapper {
     FROM conversation
     WHERE user_id = #{userId}
     ORDER BY pinned DESC, updated_at DESC, id DESC
-    LIMIT 20
+    LIMIT 200
     """
   )
   List<ConversationSummary> findConversationsByUser(@Param("userId") Long userId);
@@ -299,6 +320,15 @@ public interface ChatMapper {
     private String name;
     private String role;
     private String content;
+    private Long articleId;
+
+    public Long getArticleId() {
+      return articleId;
+    }
+
+    public void setArticleId(Long articleId) {
+      this.articleId = articleId;
+    }
 
     public Long getConversationId() {
       return conversationId;
@@ -355,6 +385,42 @@ public interface ChatMapper {
     private String role;
     private String content;
     private LocalDateTime createdAt;
+    private Long articleId;
+    private String articleTitle;
+    private String articleSummary;
+    private String articleCategory;
+
+    public Long getArticleId() {
+      return articleId;
+    }
+
+    public void setArticleId(Long articleId) {
+      this.articleId = articleId;
+    }
+
+    public String getArticleTitle() {
+      return articleTitle;
+    }
+
+    public void setArticleTitle(String articleTitle) {
+      this.articleTitle = articleTitle;
+    }
+
+    public String getArticleSummary() {
+      return articleSummary;
+    }
+
+    public void setArticleSummary(String articleSummary) {
+      this.articleSummary = articleSummary;
+    }
+
+    public String getArticleCategory() {
+      return articleCategory;
+    }
+
+    public void setArticleCategory(String articleCategory) {
+      this.articleCategory = articleCategory;
+    }
 
     public Long getId() {
       return id;

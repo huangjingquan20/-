@@ -67,13 +67,24 @@ public class AdminConversationService {
       .findMessages(conversationId)
       .stream()
       .map(
-        row ->
-          new ConversationMessageResponse(
+        row -> {
+          List<ChatService.RelatedArticle> refs = List.of();
+          if (row.getArticleId() != null && row.getArticleTitle() != null) {
+            refs = List.of(new ChatService.RelatedArticle(
+              row.getArticleId(),
+              row.getArticleTitle(),
+              row.getArticleSummary(),
+              row.getArticleCategory()
+            ));
+          }
+          return new ConversationMessageResponse(
             row.getId(),
             row.getRole(),
             row.getContent(),
-            row.getCreatedAt()
-          )
+            row.getCreatedAt(),
+            refs
+          );
+        }
       )
       .toList();
     return new ConversationDetailResponse(

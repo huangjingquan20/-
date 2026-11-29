@@ -96,4 +96,27 @@ public interface ArticleMapper {
 
   @Delete("DELETE FROM knowledge_article WHERE id = #{id}")
   int deleteById(@Param("id") Long id);
+
+  @Select(
+    """
+    <script>
+    SELECT id, title, category, summary, content, author, views, status, cover, tags,
+           created_at AS createdAt, updated_at AS updatedAt
+    FROM knowledge_article
+    WHERE status = '已发布'
+      AND (
+        <foreach collection="keywords" item="kw" separator=" OR ">
+          title LIKE CONCAT('%', #{kw}, '%')
+          OR tags LIKE CONCAT('%', #{kw}, '%')
+        </foreach>
+      )
+    ORDER BY views DESC, created_at DESC
+    LIMIT #{limit}
+    </script>
+    """
+  )
+  List<KnowledgeArticle> searchByKeywords(
+    @Param("keywords") java.util.List<String> keywords,
+    @Param("limit") int limit
+  );
 }
