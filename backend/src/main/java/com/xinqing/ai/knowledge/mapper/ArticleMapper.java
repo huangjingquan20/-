@@ -62,6 +62,17 @@ public interface ArticleMapper {
   )
   KnowledgeArticle findById(@Param("id") Long id);
 
+  @Select(
+    """
+    SELECT id, title, category, summary, content, author, views, status, cover, tags,
+           created_at AS createdAt, updated_at AS updatedAt
+    FROM knowledge_article
+    WHERE id = #{id} AND status = '已发布'
+    LIMIT 1
+    """
+  )
+  KnowledgeArticle findPublishedById(@Param("id") Long id);
+
   @Insert(
     """
     INSERT INTO knowledge_article (title, category, summary, content, author, status, cover, tags)

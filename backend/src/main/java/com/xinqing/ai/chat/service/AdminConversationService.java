@@ -169,8 +169,22 @@ public class AdminConversationService {
     return (minutes / 60) + " 小时 " + (minutes % 60) + " 分钟";
   }
 
-  private static String csvCell(String value) {
+  /** 防护 CSV 公式注入（CWE-1236）并做标准引号转义 */
+  static String csvCell(String value) {
     String text = value == null ? "" : value;
+    if (!text.isEmpty()) {
+      char first = text.charAt(0);
+      if (
+        first == '=' ||
+        first == '+' ||
+        first == '-' ||
+        first == '@' ||
+        first == '\t' ||
+        first == '\r'
+      ) {
+        text = "'" + text;
+      }
+    }
     return text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r")
       ? "\"" + text.replace("\"", "\"\"") + "\""
       : text;

@@ -1,172 +1,268 @@
 <template>
-  <el-aside width="248px" class="sidebar-fixed">
+  <aside class="admin-sidebar">
     <div class="brand">
-      <div class="brand-mark"><img src="/logo.jpg" alt="心晴助手 Logo" /></div>
+      <img src="/logo.jpg" alt="心晴助手" />
       <div class="brand-copy">
-        <strong>心理健康AI助手</strong>
-        <span>管理后台</span>
+        <div class="brand-title-row">
+          <strong>心晴助手</strong>
+          <span class="console-tag">PRO</span>
+        </div>
+        <span>心理陪伴管理中台</span>
       </div>
     </div>
-    <el-menu
-      router
-      active-text-color="#2f80c9"
-      background-color="transparent"
-      class="side-menu"
-      default-active="/back/analysis"
-      text-color="#64748b"
-    >
-      <el-menu-item index="/back/analysis">
-        <el-icon><data-analysis /></el-icon>
-        <span>数据分析</span>
-      </el-menu-item>
-      <el-menu-item index="/back/articles">
-        <el-icon><document /></el-icon>
-        <span>知识文章</span>
-      </el-menu-item>
-      <el-menu-item index="/back/consultations">
-        <el-icon><chat-dot-square /></el-icon>
-        <span>咨询记录</span>
-      </el-menu-item>
-    </el-menu>
-    <div class="sidebar-footer">
-      <el-button text type="danger" class="logout-btn" @click="logout">
-        <el-icon><switch-button /></el-icon>
-        <span>退出登录</span>
-      </el-button>
+
+    <div class="nav-scroll">
+      <div class="nav-section">
+        <p class="nav-section-label">数据与安全</p>
+        <router-link
+          to="/back/analysis"
+          class="nav-item"
+          :class="{ active: route.path === '/back/analysis' }"
+        >
+          <el-icon class="nav-icon"><data-analysis /></el-icon>
+          <span class="nav-label">数据概览</span>
+        </router-link>
+
+        <router-link
+          to="/back/alerts"
+          class="nav-item"
+          :class="{ active: route.path === '/back/alerts' }"
+        >
+          <el-icon class="nav-icon"><bell /></el-icon>
+          <span class="nav-label">情绪与危机预警</span>
+          <span v-if="pendingAlertsCount > 0" class="alert-badge">{{
+            pendingAlertsCount > 99 ? '99+' : pendingAlertsCount
+          }}</span>
+        </router-link>
+      </div>
+
+      <div class="nav-section">
+        <p class="nav-section-label">内容与运营</p>
+        <router-link
+          to="/back/articles"
+          class="nav-item"
+          :class="{ active: route.path === '/back/articles' }"
+        >
+          <el-icon class="nav-icon"><document /></el-icon>
+          <span class="nav-label">知识管理</span>
+        </router-link>
+
+        <router-link
+          to="/back/consultations"
+          class="nav-item"
+          :class="{ active: route.path === '/back/consultations' }"
+        >
+          <el-icon class="nav-icon"><chat-dot-square /></el-icon>
+          <span class="nav-label">咨询记录</span>
+        </router-link>
+
+        <router-link
+          to="/back/users"
+          class="nav-item"
+          :class="{ active: route.path === '/back/users' }"
+        >
+          <el-icon class="nav-icon"><user /></el-icon>
+          <span class="nav-label">用户管理</span>
+        </router-link>
+      </div>
     </div>
-  </el-aside>
+
+    <div class="sidebar-status">
+      <span class="status-dot" />
+      <div class="status-copy">
+        <strong>服务运行正常</strong>
+        <small>AI 流式引擎 · 预警已就绪</small>
+      </div>
+    </div>
+  </aside>
 </template>
 
 <script setup>
-import { useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import { DataAnalysis, Document, ChatDotSquare, SwitchButton } from '@element-plus/icons-vue';
-import { logout as logoutRequest } from '../utils/api';
+import { useRoute } from 'vue-router';
+import { Bell, ChatDotSquare, DataAnalysis, Document, User } from '@element-plus/icons-vue';
+import { pendingAlertsCount } from '../utils/adminState';
 
-const router = useRouter();
-async function logout() {
-  try {
-    await ElMessageBox.confirm('确定要退出登录吗？', '退出登录', {
-      type: 'warning',
-      confirmButtonText: '退出',
-      cancelButtonText: '取消',
-    });
-  } catch {
-    return;
-  }
-  await logoutRequest();
-  ElMessage.success('已退出登录');
-  router.replace('/login');
-}
+const route = useRoute();
 </script>
 
 <style scoped>
-.sidebar-fixed {
+.admin-sidebar {
   position: fixed;
-  left: 0;
   top: 0;
-  height: 100vh;
+  left: 0;
+  bottom: 0;
+  width: 232px;
   z-index: 100;
-  box-sizing: border-box;
-  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 14px 16px;
   background: #fff;
-  border-right: 1px solid #dce3e8;
+  border-right: 1px solid #e7efed;
 }
+
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 96px;
-  padding: 0 10px;
-  border-bottom: 1px solid #e3e8ec;
+  gap: 11px;
+  padding: 4px 8px 18px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #eff4f2;
 }
-.brand-mark {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  place-items: center;
-  border-radius: 50%;
-  color: #2584bd;
-  background: #e8f5fc;
-  border: 3px solid #2584bd;
-  font-size: 27px;
-  line-height: 1;
-}
-.brand-mark img {
-  width: 100%;
-  height: 100%;
-  border-radius: 12px;
+.brand img {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   object-fit: cover;
-}
-.brand-mark span {
-  transform: rotate(45deg);
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(42, 118, 108, 0.16);
 }
 .brand-copy {
   display: flex;
-  min-width: 0;
   flex-direction: column;
-  gap: 5px;
+  min-width: 0;
+}
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .brand-copy strong {
-  color: #18232d;
-  font-size: 19px;
-  white-space: nowrap;
+  color: #182b32;
+  font-size: 15.5px;
+  font-weight: 700;
 }
-.brand-copy span {
-  color: #7c8790;
-  font-size: 14px;
-  white-space: nowrap;
+.console-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #e5f5f2, #fef5e2);
+  color: #257065;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
 }
-.side-menu {
-  border-right: 0;
+.brand-copy > span {
+  color: #889ea4;
+  font-size: 11px;
+  margin-top: 2px;
 }
-.sidebar-footer {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 16px 12px;
-  border-top: 1px solid #e3e8ec;
+
+.nav-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
-.logout-btn {
-  width: 100%;
-  justify-content: flex-start;
-  font-size: 14px;
-  gap: 8px;
+.nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
-.side-menu :deep(.el-menu-item) {
-  height: 56px;
-  margin: 6px 0;
-  border-radius: 4px;
-  font-size: 16px;
-}
-.side-menu :deep(.el-menu-item.is-active) {
-  color: #2f80c9 !important;
-  background: #eaf5fc;
+.nav-section-label {
+  margin: 0 10px 6px;
+  font-size: 11px;
   font-weight: 600;
+  color: #9bb0b5;
+  letter-spacing: 0.6px;
 }
-.side-menu :deep(.el-icon) {
-  margin-right: 12px;
-  font-size: 21px;
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 10px;
+  color: #546c73;
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 500;
+  transition: all 0.16s ease;
 }
-@media (max-width: 800px) {
-  .sidebar-fixed {
-    width: 76px !important;
-    padding: 22px 10px;
+.nav-item:hover {
+  background: #f3f8f7;
+  color: #1a2d34;
+}
+.nav-item.active {
+  background: linear-gradient(135deg, #eaf6f3 0%, #f2faf8 100%);
+  color: #206d62;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(58, 148, 134, 0.14);
+}
+.nav-icon {
+  font-size: 16.5px;
+  flex-shrink: 0;
+}
+.alert-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ef4444, #f97316);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.sidebar-status {
+  margin-top: auto;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f4faf8 0%, #fafcfb 100%);
+  border: 1px solid #e7f0ee;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.16);
+  flex-shrink: 0;
+}
+.status-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.status-copy strong {
+  font-size: 12px;
+  color: #1f333a;
+}
+.status-copy small {
+  font-size: 10.5px;
+  color: #889ea4;
+}
+
+@media (max-width: 860px) {
+  .admin-sidebar {
+    width: 68px;
+    padding: 16px 10px;
+    align-items: center;
   }
   .brand {
+    padding: 0 0 14px;
     justify-content: center;
-    padding: 0 0 28px;
   }
-  .brand-copy {
+  .brand-copy,
+  .nav-section-label,
+  .nav-label,
+  .alert-badge,
+  .status-copy {
     display: none;
   }
-  .side-menu :deep(.el-menu-item) {
+  .nav-item {
     justify-content: center;
-    padding: 0 !important;
+    padding: 0;
+    width: 44px;
   }
-  .side-menu :deep(.el-menu-item span) {
-    display: none;
+  .sidebar-status {
+    justify-content: center;
+    padding: 10px;
   }
 }
 </style>

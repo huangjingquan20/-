@@ -9,5 +9,7 @@ public record ChatStreamRequest(
   @JsonAlias({ "userMessage", "message" })
   @NotBlank(message = "消息内容不能为空")
   @Size(max = 4000, message = "消息内容不能超过4000个字符")
-  String userMessage
+  String userMessage,
+  @Size(max = 32, message = "陪伴模式参数过长")
+  String mode
 ) {}

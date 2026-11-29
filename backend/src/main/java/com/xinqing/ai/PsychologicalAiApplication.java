@@ -10,6 +10,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
   "com.xinqing.ai.knowledge.mapper",
   "com.xinqing.ai.chat.mapper",
   "com.xinqing.ai.auth.mapper",
+  "com.xinqing.ai.mood.mapper",
+  "com.xinqing.ai.alert.mapper",
 })
 public class PsychologicalAiApplication {
 

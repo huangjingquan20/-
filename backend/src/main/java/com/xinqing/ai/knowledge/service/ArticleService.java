@@ -108,6 +108,10 @@ public class ArticleService {
     return articleMapper.findById(id);
   }
 
+  public KnowledgeArticle findPublishedById(Long id) {
+    return articleMapper.findPublishedById(id);
+  }
+
   public KnowledgeArticle create(KnowledgeArticle article) {
     if (article.getAuthor() == null || article.getAuthor().isBlank()) {
       article.setAuthor("系统管理员");

@@ -1,194 +1,448 @@
 <template>
-  <main class="chat-app">
+  <main class="chat-app" :class="[`aura-${activeAura}`, { 'night-mode': nightMode }]">
+    <!-- 动态情绪极光背景层 -->
+    <div class="ambient-backdrop" aria-hidden="true">
+      <span class="aurora a1" />
+      <span class="aurora a2" />
+      <span class="aurora a3" />
+    </div>
+
     <header class="chat-header">
-      <router-link to="/" class="brand">
-        <img class="brand-mark" src="/logo.jpg" alt="心晴助手 Logo" />
-        <div><strong>心晴助手</strong><small>AI 心理陪伴</small></div>
-      </router-link>
+      <div class="brand-wrap">
+        <router-link to="/" class="brand" @click="handleLogoSecretTap">
+          <img class="brand-mark" src="/logo.jpg" alt="心晴助手 Logo" />
+          <div>
+            <strong>心晴助手</strong>
+            <small>AI 心理陪伴空间</small>
+          </div>
+        </router-link>
+        <button
+          class="secret-star-btn"
+          type="button"
+          title="抽取今日心晴签"
+          @click="easterEggVisible = true"
+        >
+          ✦
+        </button>
+      </div>
+
+      <div class="header-tools">
+        <button class="tool-pill" type="button" @click="breathingVisible = true">
+          <span>🫧</span><span>呼吸仪</span>
+        </button>
+        <SoundscapeMixer />
+        <button class="tool-pill" type="button" @click="dissolverVisible = true">
+          <span>✨</span><span>烦恼粉碎</span>
+        </button>
+        <button
+          class="tool-pill insight-pill"
+          type="button"
+          :disabled="!conversationId"
+          title="为当前对话生成心灵复盘明信片"
+          @click="openInsightCapsule"
+        >
+          <span>💌</span><span>洞察胶囊</span>
+        </button>
+        <button
+          class="icon-pill"
+          type="button"
+          :title="nightMode ? '切回晨光模式' : '切换深夜静谧模式'"
+          @click="nightMode = !nightMode"
+        >
+          {{ nightMode ? '☀️' : '🌙' }}
+        </button>
+      </div>
+
       <nav class="public-nav">
         <router-link to="/">首页</router-link>
         <router-link to="/knowledge">知识库</router-link>
         <router-link class="active" to="/chat">AI 咨询</router-link>
+        <router-link to="/mood">情绪手账</router-link>
         <button class="logout" type="button" @click="logout">退出登录</button>
       </nav>
     </header>
 
-    <div class="chat-layout">
-      <aside class="conversation-list">
-        <button class="new-chat" @click="startNewChat">＋ 开始新对话</button>
-        <p class="list-label">最近对话</p>
-        <div
-          v-for="item in conversations"
-          :key="item.id"
-          class="conversation"
-          :class="{ active: Number(item.id) === Number(activeId), pinned: item.pinned }"
-          @click="openConversation(item)"
-        >
-          <span class="conversation-icon">{{ item.icon }}</span>
-          <span v-if="editingId !== item.id" class="conversation-copy">
-            <strong :title="item.title">
-              <span v-if="item.pinned" class="pin-mark" title="已置顶">📌</span
-              >{{ item.title }}
-            </strong>
-            <small>{{ item.date }}</small>
-          </span>
-          <input
-            v-else
-            v-model="editingName"
-            class="conversation-name-input"
-            maxlength="100"
-            @click.stop
-            @keydown.enter.prevent="saveConversationName(item)"
-            @keydown.esc="cancelEditing"
-            @blur="saveConversationName(item)"
-          />
-          <el-dropdown
-            v-if="editingId !== item.id"
-            class="conversation-menu"
-            placement="bottom-end"
-            trigger="click"
-            @command="(command) => handleConversationCommand(command, item)"
-          >
-            <button class="menu-button" type="button" title="更多操作" @click.stop>⋯</button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="rename">重命名</el-dropdown-item>
-                <el-dropdown-item command="pin">
-                  {{ item.pinned ? '取消置顶' : '置顶' }}
-                </el-dropdown-item>
-                <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-        <div class="privacy-note">🔒 你的对话内容仅用于提供陪伴服务，我们会保护你的隐私。</div>
-      </aside>
-
-      <section class="chat-panel">
-        <div class="counselor-intro">
-          <div class="ai-avatar"><img src="@/assets/ai_head.jpg" alt="心晴"></div>
-          <div>
-            <strong>你好，我是心晴</strong>
-            <p>我会认真倾听你的感受，陪你理清思绪。你现在感觉怎么样？</p>
-          </div>
-          <span class="online"><i />在线</span>
-        </div>
-
-        <div ref="messageList" class="messages">
-          <button
-            v-if="hasMoreHistory"
-            class="load-earlier"
-            type="button"
-            :disabled="loadingHistory"
-            @click="loadEarlierHistory"
-          >
-            {{ loadingHistory ? '加载中…' : '加载更早的消息' }}
+    <div class="chat-shell">
+      <div class="chat-layout">
+        <!-- 左侧会话栏 -->
+        <aside class="conversation-list">
+          <button class="new-chat" type="button" @click="startNewChat">
+            <span>＋</span> 开始新的倾诉
           </button>
-          <div v-for="message in messages" :key="message.id" class="message-row" :class="message.role">
-            <div v-if="message.role === 'ai'" class="message-avatar"><img src="@/assets/ai_head.jpg" alt="心晴"></div>
-            <div class="bubble">
-              {{ message.text }}
-              <div v-if="message.references && message.references.length" class="article-refs">
-                <p class="ref-label">📚 相关文章</p>
-                <div
-                  v-for="ref in message.references"
-                  :key="ref.id"
-                  class="ref-card"
-                  @click="openArticle(ref.id)"
-                >
-                  <strong>{{ ref.title }}</strong>
-                  <small>{{ ref.category }}</small>
-                  <p>{{ ref.summary }}</p>
-                </div>
-              </div>
-              <small v-if="message.time">{{ message.time }}</small>
-              <span v-if="message.role === 'ai'" class="bubble-actions">
-                <button type="button" @click.stop="copyMessage(message)">复制</button>
-                <button
-                  v-if="message.id === lastAiId && conversationId && !sending"
-                  type="button"
-                  @click.stop="regenerate()"
-                >
-                  重新生成
-                </button>
+
+          <div class="sidebar-search">
+            <input
+              v-model="conversationSearch"
+              type="text"
+              placeholder="搜索历史对话…"
+              autocomplete="off"
+            />
+          </div>
+
+          <p class="list-label">最近心事 · {{ filteredConversations.length }}</p>
+
+          <div class="conversation-scroll">
+            <div
+              v-for="item in filteredConversations"
+              :key="item.id"
+              class="conversation"
+              :class="{ active: Number(item.id) === Number(activeId), pinned: item.pinned }"
+              @click="openConversation(item)"
+            >
+              <span class="conversation-icon">{{ item.pinned ? '📌' : '☁' }}</span>
+              <span v-if="editingId !== item.id" class="conversation-copy">
+                <strong :title="item.title">{{ item.title }}</strong>
+                <small>{{ item.date }}</small>
               </span>
+              <input
+                v-else
+                v-model="editingName"
+                class="conversation-name-input"
+                maxlength="100"
+                @click.stop
+                @keydown.enter.prevent="saveConversationName(item)"
+                @keydown.esc="cancelEditing"
+                @blur="saveConversationName(item)"
+              />
+              <el-dropdown
+                v-if="editingId !== item.id"
+                class="conversation-menu"
+                placement="bottom-end"
+                trigger="click"
+                @command="(command) => handleConversationCommand(command, item)"
+              >
+                <button class="menu-button" type="button" title="更多操作" @click.stop>⋯</button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-if="item.persisted" command="rename">重命名</el-dropdown-item>
+                    <el-dropdown-item v-if="item.persisted" command="pin">
+                      {{ item.pinned ? '取消置顶' : '置顶' }}
+                    </el-dropdown-item>
+                    <el-dropdown-item command="delete" :divided="item.persisted">删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </div>
-          <div v-if="sending" class="message-row ai sending">
-          <div class="bubble typing"><i /><i /><i /></div>
+
+          <router-link to="/mood" class="mood-shortcut-card">
+            <span>🌤️</span>
+            <div>
+              <strong>今日情绪晴雨表</strong>
+              <small>记录心情波动，绘出你的星图</small>
+            </div>
+            <i>→</i>
+          </router-link>
+
+          <div class="privacy-note">
+            🔒 你的每一次倾诉仅用于心理陪伴，已被温柔加密守护。
           </div>
-        </div>
+        </aside>
 
-        <div class="suggestions">
-          <button v-for="suggestion in suggestions" :key="suggestion" @click="sendMessage(suggestion)">
-            {{ suggestion }}
-          </button>
-        </div>
+        <!-- 右侧主对话空间 -->
+        <section class="chat-panel">
+          <!-- 顶部咨询师状态 + 陪伴模式切换 -->
+          <div class="counselor-intro">
+            <div class="intro-left">
+              <div class="ai-avatar">
+                <img src="@/assets/ai_head.jpg" alt="心晴" />
+                <span class="avatar-dot" />
+              </div>
+              <div>
+                <div class="intro-title-row">
+                  <strong>心晴 · {{ currentModeMeta.name }}</strong>
+                  <span v-if="detectedEmotion" class="emotion-badge">
+                    感应氛围：{{ detectedEmotion.label }}
+                  </span>
+                </div>
+                <p>{{ currentModeMeta.tagline }}</p>
+              </div>
+            </div>
 
-        <form class="composer" @submit.prevent="sendMessage(input)">
-          <textarea
-            v-model="input"
-            rows="1"
-            placeholder="写下你此刻的感受..."
-            @keydown.enter.exact.prevent="sendMessage(input)"
-          />
-          <button class="send" type="submit" :disabled="!input.trim() || sending">↑</button>
-        </form>
+            <div class="mode-switcher" role="tablist" aria-label="陪伴模式">
+              <button
+                v-for="mode in COMPANION_MODES"
+                :key="mode.id"
+                type="button"
+                class="mode-btn"
+                :class="{ active: companionMode === mode.id }"
+                :title="mode.tagline"
+                @click="switchMode(mode.id)"
+              >
+                <span>{{ mode.emoji }}</span>
+                <span>{{ mode.name }}</span>
+              </button>
+            </div>
+          </div>
 
-        <p class="disclaimer">
-          心晴是 AI 陪伴助手，不能替代专业医疗建议。如遇紧急情况，请联系身边的人或拨打当地急救电话。
-        </p>
-      </section>
+          <!-- 危机守护条（仅高风险关键词触发） -->
+          <transition name="slide-down">
+            <div v-if="crisisAlert" class="crisis-banner">
+              <div class="crisis-icon">💛</div>
+              <div class="crisis-body">
+                <strong>你不是孤单一人，请让专业力量立刻抱住你</strong>
+                <p>
+                  全国心理援助热线 <b>12356</b> · 希望24小时热线 <b>400-161-9995</b> ·
+                  北京心理危机干预中心 <b>010-82951332</b>（24小时免费倾听）。如处于紧急危险中，请立刻拨打
+                  <b>110 / 120</b> 或联系身边信任的人。
+                </p>
+              </div>
+              <button class="crisis-close" type="button" @click="crisisAlert = false">×</button>
+            </div>
+          </transition>
+
+          <!-- 呼吸放松温柔提醒条（检测到失眠/焦虑/高压时轻柔弹出） -->
+          <transition name="slide-down">
+            <div v-if="breathHint && !crisisAlert" class="breath-nudge">
+              <span>🫧 {{ breathHint }}</span>
+              <div class="nudge-actions">
+                <button type="button" class="nudge-go" @click="openBreathFromHint">
+                  开始 1 分钟呼吸
+                </button>
+                <button type="button" class="nudge-dismiss" @click="breathHint = ''">稍后再说</button>
+              </div>
+            </div>
+          </transition>
+
+          <!-- 消息流 -->
+          <div ref="messageList" class="messages">
+            <button
+              v-if="hasMoreHistory"
+              class="load-earlier"
+              type="button"
+              :disabled="loadingHistory"
+              @click="loadEarlierHistory"
+            >
+              {{ loadingHistory ? '加载中…' : '↑ 查看更早的对话记录' }}
+            </button>
+
+            <div
+              v-for="message in messages"
+              :key="message.id"
+              class="message-row"
+              :class="message.role"
+            >
+              <div v-if="message.role === 'ai'" class="message-avatar">
+                <img src="@/assets/ai_head.jpg" alt="心晴" />
+              </div>
+
+              <div class="bubble" :class="{ streaming: sending && message.id === streamingMessageId }">
+                <div
+                  v-if="message.role === 'ai'"
+                  class="bubble-rich"
+                  v-html="formatRichMessage(message.text)"
+                />
+                <div v-else class="bubble-plain">{{ message.text }}</div>
+
+                <!-- 流式输入柔光光标 -->
+                <span
+                  v-if="sending && message.id === streamingMessageId"
+                  class="stream-cursor"
+                  aria-hidden="true"
+                />
+
+                <!-- 单篇持久化知识库推荐卡片 -->
+                <div v-if="message.references && message.references.length" class="article-refs">
+                  <p class="ref-label">📖 为你匹配的心晴延伸阅读</p>
+                  <div
+                    v-for="refItem in message.references"
+                    :key="refItem.id"
+                    class="ref-card"
+                    @click="openArticle(refItem.id)"
+                  >
+                    <div class="ref-card-top">
+                      <strong>{{ refItem.title }}</strong>
+                      <span class="ref-cat">{{ refItem.category }}</span>
+                    </div>
+                    <p>{{ refItem.summary }}</p>
+                    <span class="ref-cta">点击沉浸阅读 →</span>
+                  </div>
+                </div>
+
+                <div class="bubble-footer">
+                  <small v-if="message.time">{{ message.time }}</small>
+                  <span v-if="message.role === 'ai'" class="bubble-actions">
+                    <button type="button" @click.stop="copyMessage(message)">复制</button>
+                    <button
+                      v-if="message.id === lastAiId && conversationId && !sending"
+                      type="button"
+                      @click.stop="regenerate()"
+                    >
+                      重新生成
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="sending && !hasStreamedFirstToken" class="message-row ai sending">
+              <div class="message-avatar">
+                <img src="@/assets/ai_head.jpg" alt="心晴" />
+              </div>
+              <div class="bubble typing">
+                <span class="typing-text">心晴正在认真倾听</span>
+                <i /><i /><i />
+              </div>
+            </div>
+          </div>
+
+          <!-- 快捷倾诉灵感气泡 -->
+          <div class="suggestions">
+            <button
+              v-for="suggestion in currentSuggestions"
+              :key="suggestion"
+              type="button"
+              @click="sendMessage(suggestion)"
+            >
+              {{ suggestion }}
+            </button>
+          </div>
+
+          <!-- 输入区 -->
+          <form class="composer" @submit.prevent="sendMessage(input)">
+            <textarea
+              ref="composerInput"
+              v-model="input"
+              rows="1"
+              :placeholder="`在「${currentModeMeta.name}」模式下，写下你此刻的感受…（Enter 发送，Shift+Enter 换行）`"
+              @input="autoResizeTextarea"
+              @keydown.enter.exact.prevent="sendMessage(input)"
+            />
+            <button class="send" type="submit" :disabled="!input.trim() || sending" title="发送">
+              <span>↑</span>
+            </button>
+          </form>
+
+          <p class="disclaimer">
+            心晴是 AI 心理陪伴助手，不能替代专业医疗诊断或治疗。如遇紧急情况，请拨打 12356 或联系身边的人。
+          </p>
+        </section>
+      </div>
     </div>
 
-    <el-dialog v-model="articleDialogVisible" :title="currentArticle?.title" width="680px">
-      <div v-if="currentArticle" style="margin-bottom: 12px; display: flex; gap: 8px; align-items: center;">
-        <el-tag size="small" type="primary">{{ currentArticle?.category }}</el-tag>
-        <span v-if="currentArticle?.tags" style="font-size: 12px; color: #6b7280;">
+    <!-- 知识库文章沉浸阅读弹窗 -->
+    <el-dialog v-model="articleDialogVisible" :title="currentArticle?.title" width="700px">
+      <div v-if="currentArticle" class="article-meta-bar">
+        <el-tag size="small" type="primary">{{ currentArticle.category }}</el-tag>
+        <span v-if="currentArticle.tags" class="article-tags">
           标签：{{ currentArticle.tags }}
         </span>
       </div>
-      <div class="detail-content" style="max-height: 60vh; overflow-y: auto;">
+      <div class="detail-content">
         {{ currentArticle?.content || currentArticle?.summary || '暂无文章内容' }}
       </div>
     </el-dialog>
+
+    <!-- 治愈交互组件弹窗 -->
+    <BreathingOrbModal v-model="breathingVisible" />
+    <WorryDissolverModal v-model="dissolverVisible" />
+    <InsightCapsuleModal
+      v-model="insightVisible"
+      :loading="insightLoading"
+      :insight="currentInsight"
+    />
+    <StarlightEasterEgg :active="easterEggVisible" @close="easterEggVisible = false" />
   </main>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   ApiError,
   clearAuth,
+  generateConversationInsight,
   getAuth,
   logout as logoutRequest,
   regenerateChat,
   request,
   streamChat,
 } from '../utils/api';
+import { COMPANION_MODES, formatRichMessage } from '../utils/sanctuaryData';
+import { soundscape } from '../utils/soundscape';
+import BreathingOrbModal from '../components/BreathingOrbModal.vue';
+import SoundscapeMixer from '../components/SoundscapeMixer.vue';
+import WorryDissolverModal from '../components/WorryDissolverModal.vue';
+import InsightCapsuleModal from '../components/InsightCapsuleModal.vue';
+import StarlightEasterEgg from '../components/StarlightEasterEgg.vue';
+
+const router = useRouter();
+const route = useRoute();
+const auth = getAuth();
 
 const input = ref('');
-const router = useRouter();
+const composerInput = ref(null);
 const sending = ref(false);
+const streamingMessageId = ref(null);
+const hasStreamedFirstToken = ref(false);
 const activeId = ref(null);
 const messageList = ref(null);
 const conversationId = ref(null);
-const auth = getAuth();
 const conversations = ref([]);
+const conversationSearch = ref('');
 const messages = ref([]);
 const editingId = ref(null);
 const editingName = ref('');
-const suggestions = ['我只是想找个人聊聊', '最近压力有点大', '我睡不太好'];
 
-/** 会话历史分页：一次只取最近这么多条，往上翻时再按 beforeId 取上一页。 */
+// 治愈体验状态
+const companionMode = ref('gentle');
+const nightMode = ref(new Date().getHours() >= 22 || new Date().getHours() < 6);
+const activeAura = ref('calm'); // calm | sunny | anxious | stressed | rainy | night | twilight
+const detectedEmotion = ref(null);
+const breathHint = ref('');
+const crisisAlert = ref(false);
+
+// 互动工具与彩蛋
+const breathingVisible = ref(false);
+const dissolverVisible = ref(false);
+const insightVisible = ref(false);
+const insightLoading = ref(false);
+const currentInsight = ref(null);
+const easterEggVisible = ref(false);
+let logoTapCount = 0;
+let logoTapTimer = null;
+let activeStreamAbort = null;
+let historyRequestSeq = 0;
+
+function abortActiveStream() {
+  if (activeStreamAbort) {
+    activeStreamAbort.abort();
+    activeStreamAbort = null;
+  }
+  sending.value = false;
+  streamingMessageId.value = null;
+}
+
+// 会话历史分页
 const HISTORY_PAGE_SIZE = 50;
 const hasMoreHistory = ref(false);
 const loadingHistory = ref(false);
 const oldestMessageId = ref(null);
 
-/** 最后一条 AI 消息的 id，决定哪条消息显示「重新生成」。 */
+const articleDialogVisible = ref(false);
+const currentArticle = ref(null);
+
+const MODE_SUGGESTIONS = {
+  gentle: ['我只是想找个人安静聊聊', '最近压力有点大，感觉很累', '心里有点委屈但不知道怎么说'],
+  cbt: ['我总是忍不住把事情往最坏处想', '害怕让别人失望，一直在内耗', '帮我梳理一下让我焦虑的想法'],
+  night: ['夜深了还是失眠睡不着', '脑子里反复回放白天的事', '陪我安安静静待一会儿吧'],
+  action: ['任务堆成山了，一直拖延不想动', '帮我把眼前的压力拆成一个5分钟小步骤', '最近工作倦怠感很重'],
+};
+
+const currentModeMeta = computed(
+  () => COMPANION_MODES.find((m) => m.id === companionMode.value) || COMPANION_MODES[0]
+);
+const currentSuggestions = computed(
+  () => MODE_SUGGESTIONS[companionMode.value] || MODE_SUGGESTIONS.gentle
+);
+
+const filteredConversations = computed(() => {
+  const kw = conversationSearch.value.trim().toLowerCase();
+  if (!kw) return conversations.value;
+  return conversations.value.filter((c) => (c.title || '').toLowerCase().includes(kw));
+});
+
 const lastAiId = computed(() => {
   for (let index = messages.value.length - 1; index >= 0; index -= 1) {
     if (messages.value[index].role === 'ai') return messages.value[index].id;
@@ -196,15 +450,68 @@ const lastAiId = computed(() => {
   return null;
 });
 
-const articleDialogVisible = ref(false);
-const currentArticle = ref(null);
+function handleLogoSecretTap(event) {
+  logoTapCount += 1;
+  window.clearTimeout(logoTapTimer);
+  if (logoTapCount >= 5) {
+    event.preventDefault();
+    logoTapCount = 0;
+    easterEggVisible.value = true;
+    return;
+  }
+  logoTapTimer = window.setTimeout(() => {
+    logoTapCount = 0;
+  }, 1500);
+}
+
+function switchMode(modeId) {
+  companionMode.value = modeId;
+  if (modeId === 'night') {
+    nightMode.value = true;
+    activeAura.value = 'night';
+  }
+  const meta = COMPANION_MODES.find((m) => m.id === modeId);
+  if (meta) {
+    ElMessage.success({ message: `已切换至「${meta.emoji} ${meta.name}」模式`, duration: 1800 });
+  }
+}
+
+function openBreathFromHint() {
+  breathHint.value = '';
+  breathingVisible.value = true;
+}
+
+async function openInsightCapsule() {
+  if (!conversationId.value) return;
+  insightVisible.value = true;
+  insightLoading.value = true;
+  currentInsight.value = null;
+  try {
+    currentInsight.value = await generateConversationInsight(conversationId.value);
+    soundscape.playChime(528, 1.3);
+  } catch (error) {
+    insightVisible.value = false;
+    if (!(await redirectToLogin(error))) {
+      ElMessage.error(error.message || '心灵洞察胶囊生成失败');
+    }
+  } finally {
+    insightLoading.value = false;
+  }
+}
+
+function autoResizeTextarea() {
+  const el = composerInput.value;
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+}
 
 function formatTime(date = new Date()) {
   return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
 
 function formatConversationName(date = new Date()) {
-  const parts = date
+  return date
     .toLocaleString('zh-CN', {
       year: 'numeric',
       month: '2-digit',
@@ -214,7 +521,6 @@ function formatConversationName(date = new Date()) {
       hour12: false,
     })
     .replace(/\//g, '-');
-  return parts;
 }
 
 function scrollToBottom() {
@@ -230,11 +536,12 @@ function makeAiMessage(text, id = Date.now()) {
     id,
     role: 'ai',
     text,
+    references: [],
     time: formatTime(),
   };
 }
 
-const HISTORY_EMPTY_REPLY = '你好，我是心晴。很高兴见到你。';
+const HISTORY_EMPTY_REPLY = '你好，我是心晴。这里是只属于你的安静角落，随时可以告诉我此刻的感受。';
 
 async function redirectToLogin(error) {
   if (!(error instanceof ApiError) || error.status !== 401) return false;
@@ -244,10 +551,26 @@ async function redirectToLogin(error) {
   return true;
 }
 
+function applyEmotionSignal(payload) {
+  if (!payload) return;
+  detectedEmotion.value = payload;
+  if (payload.aura) {
+    activeAura.value = payload.aura;
+  }
+  if (payload.crisis) {
+    crisisAlert.value = true;
+  }
+  if (payload.breathSuggested && payload.tip) {
+    breathHint.value = payload.tip;
+  }
+}
+
 function openConversation(item) {
   if (editingId.value !== null) return;
+  abortActiveStream();
   activeId.value = item.id;
   conversationId.value = item.persisted ? item.id : null;
+  breathHint.value = '';
   if (item.persisted) {
     loadConversationHistory(item.id);
   } else {
@@ -258,9 +581,7 @@ function openConversation(item) {
 
 function applyStreamMeta(payload) {
   const sessionId = payload?.sessionId;
-  if (!sessionId) {
-    return;
-  }
+  if (!sessionId) return;
   conversationId.value = sessionId;
   activeId.value = sessionId;
 
@@ -276,7 +597,6 @@ function applyStreamMeta(payload) {
     }
     conversations.value.unshift({
       id: sessionId,
-      icon: '☁',
       title: payload.title || formatConversationName(),
       persisted: true,
       pinned: false,
@@ -296,8 +616,6 @@ function applyStreamMeta(payload) {
   sortConversations();
 }
 
-
-
 function startEditing(item) {
   editingId.value = item.id;
   editingName.value = item.title;
@@ -311,15 +629,10 @@ function cancelEditing() {
 async function saveConversationName(item) {
   if (editingId.value !== item.id) return;
   const name = editingName.value.trim();
-  if (!name) {
+  if (!name || name === item.title) {
     cancelEditing();
     return;
   }
-  if (name === item.title) {
-    cancelEditing();
-    return;
-  }
-
   try {
     await request(`/chat/conversations/${item.id}/name`, {
       method: 'PATCH',
@@ -342,19 +655,9 @@ function sortConversations() {
 }
 
 function handleConversationCommand(command, item) {
-  if (command === 'rename') {
-    startEditing(item);
-    return;
-  }
-  if (command === 'pin') {
-    if (item.persisted) {
-      togglePin(item);
-    }
-    return;
-  }
-  if (command === 'delete') {
-    removeConversation(item);
-  }
+  if (command === 'rename') startEditing(item);
+  else if (command === 'pin' && item.persisted) togglePin(item);
+  else if (command === 'delete') removeConversation(item);
 }
 
 async function togglePin(item) {
@@ -377,16 +680,11 @@ async function togglePin(item) {
 async function removeConversation(item) {
   if (!item.persisted) {
     const index = conversations.value.findIndex((entry) => Number(entry.id) === Number(item.id));
-    if (index >= 0) {
-      conversations.value.splice(index, 1);
-    }
+    if (index >= 0) conversations.value.splice(index, 1);
     if (Number(activeId.value) === Number(item.id)) {
       const next = conversations.value.find((entry) => entry.persisted);
-      if (next) {
-        openConversation(next);
-      } else {
-        startNewChat();
-      }
+      if (next) openConversation(next);
+      else startNewChat();
     }
     return;
   }
@@ -404,19 +702,12 @@ async function removeConversation(item) {
   try {
     await request(`/chat/conversations/${item.id}`, { method: 'DELETE' });
     const index = conversations.value.findIndex((entry) => Number(entry.id) === Number(item.id));
-    if (index >= 0) {
-      conversations.value.splice(index, 1);
-    }
+    if (index >= 0) conversations.value.splice(index, 1);
     ElMessage.success('会话已删除');
-    if (Number(activeId.value) !== Number(item.id)) {
-      return;
-    }
+    if (Number(activeId.value) !== Number(item.id)) return;
     const next = conversations.value.find((entry) => entry.persisted);
-    if (next) {
-      openConversation(next);
-    } else {
-      startNewChat();
-    }
+    if (next) openConversation(next);
+    else startNewChat();
   } catch (error) {
     if (!(await redirectToLogin(error))) {
       ElMessage.error(error.message || '会话删除失败');
@@ -439,8 +730,10 @@ function mapHistoryEntry(entry) {
 
 async function loadConversationHistory(sessionId) {
   if (!sessionId || !auth?.token) return;
+  const reqSeq = ++historyRequestSeq;
   try {
     const history = await request(`/chat/history/${sessionId}?size=${HISTORY_PAGE_SIZE}`);
+    if (reqSeq !== historyRequestSeq) return;
     const items = (history || []).map(mapHistoryEntry);
 
     hasMoreHistory.value = items.length === HISTORY_PAGE_SIZE;
@@ -448,6 +741,7 @@ async function loadConversationHistory(sessionId) {
     messages.value = items.length ? items : [makeAiMessage(HISTORY_EMPTY_REPLY)];
     scrollToBottom();
   } catch (error) {
+    if (reqSeq !== historyRequestSeq) return;
     hasMoreHistory.value = false;
     oldestMessageId.value = null;
     messages.value = [makeAiMessage(HISTORY_EMPTY_REPLY)];
@@ -457,13 +751,12 @@ async function loadConversationHistory(sessionId) {
   }
 }
 
-/** 往上翻页：取当前最早一条消息之前的一页，拼到列表前面。 */
 async function loadEarlierHistory() {
   if (!conversationId.value || !oldestMessageId.value || loadingHistory.value) return;
   loadingHistory.value = true;
   try {
     const history = await request(
-      `/chat/history/${conversationId.value}?size=${HISTORY_PAGE_SIZE}&beforeId=${oldestMessageId.value}`,
+      `/chat/history/${conversationId.value}?size=${HISTORY_PAGE_SIZE}&beforeId=${oldestMessageId.value}`
     );
     const items = (history || []).map(mapHistoryEntry);
     hasMoreHistory.value = items.length === HISTORY_PAGE_SIZE;
@@ -493,26 +786,30 @@ async function openArticle(articleId) {
   articleDialogVisible.value = true;
   currentArticle.value = null;
   try {
-    const article = await request(`/knowledge/article/${articleId}`, { auth: true });
-    currentArticle.value = article;
-  } catch (error) {
+    currentArticle.value = await request(`/knowledge/article/${articleId}`, { auth: true });
+  } catch {
     ElMessage.error('文章加载失败');
     articleDialogVisible.value = false;
   }
 }
 
-/** 重新生成最后一条回复：先清空气泡，再让后端删掉这条并重新流式生成。 */
 async function regenerate() {
   if (sending.value || !conversationId.value) return;
   const index = messages.value.findIndex((item) => item.id === lastAiId.value);
   if (index < 0) return;
 
+  abortActiveStream();
+  const controller = new AbortController();
+  activeStreamAbort = controller;
   sending.value = true;
+  hasStreamedFirstToken.value = false;
   const messageId = Date.now() + Math.random();
+  streamingMessageId.value = messageId;
   messages.value.splice(index, 1, {
     id: messageId,
     role: 'ai',
     text: '',
+    references: [],
     time: formatTime(),
   });
   scrollToBottom();
@@ -521,27 +818,32 @@ async function regenerate() {
   const target = () => messages.value.find((item) => item.id === messageId);
   try {
     await regenerateChat(
-      { sessionId: conversationId.value },
+      { sessionId: conversationId.value, mode: companionMode.value, signal: controller.signal },
       {
         start: applyStreamMeta,
+        emotion: applyEmotionSignal,
         done: applyStreamMeta,
         delta(payload) {
+          if (controller.signal.aborted) return;
+          hasStreamedFirstToken.value = true;
           streamedText += payload.content || '';
           const message = target();
           if (message) message.text = streamedText;
           scrollToBottom();
         },
         reference(payload) {
+          if (controller.signal.aborted) return;
           const message = target();
           if (message) message.references = payload.articles || [];
         },
-      },
+      }
     );
-    if (!streamedText) {
+    if (!controller.signal.aborted && !streamedText) {
       const message = target();
       if (message) message.text = '我这边没有收到回复，请稍后再试一次。';
     }
   } catch (error) {
+    if (controller.signal.aborted || error?.name === 'AbortError') return;
     const message = target();
     if (message && !streamedText) {
       message.text = `暂时无法连接咨询服务：${error.message}`;
@@ -550,8 +852,12 @@ async function regenerate() {
       ElMessage.error(error.message || '重新生成失败');
     }
   } finally {
-    sending.value = false;
-    scrollToBottom();
+    if (activeStreamAbort === controller) {
+      activeStreamAbort = null;
+      sending.value = false;
+      streamingMessageId.value = null;
+      scrollToBottom();
+    }
   }
 }
 
@@ -565,7 +871,6 @@ async function loadRecentConversations() {
     const list = await request('/chat/conversations');
     conversations.value = list.map((item) => ({
       id: item.id,
-      icon: '☁',
       title: item.title || formatConversationName(new Date(item.createdAt)),
       persisted: true,
       pinned: Boolean(item.pinned),
@@ -574,6 +879,20 @@ async function loadRecentConversations() {
         day: 'numeric',
       }),
     }));
+
+    const askPrompt = typeof route.query.ask === 'string' ? route.query.ask.trim() : '';
+    const presetMood = typeof route.query.mood === 'string' ? route.query.mood.trim() : '';
+    if (presetMood) {
+      activeAura.value = presetMood;
+    }
+
+    if (askPrompt) {
+      startNewChat();
+      input.value = askPrompt;
+      nextTick(autoResizeTextarea);
+      return;
+    }
+
     if (conversations.value.length) {
       openConversation(conversations.value[0]);
     } else {
@@ -589,15 +908,16 @@ async function loadRecentConversations() {
 }
 
 function startNewChat() {
+  abortActiveStream();
   conversations.value = conversations.value.filter((item) => item.persisted);
   activeId.value = Date.now();
   conversationId.value = null;
   hasMoreHistory.value = false;
   oldestMessageId.value = null;
+  breathHint.value = '';
   messages.value = [makeAiMessage('新的对话已经开始了。此刻你最想聊些什么？')];
   conversations.value.unshift({
     id: activeId.value,
-    icon: '☁',
     title: formatConversationName(),
     persisted: false,
     pinned: false,
@@ -622,14 +942,21 @@ async function sendMessage(text) {
 
   appendUserMessage(value);
   input.value = '';
+  if (composerInput.value) composerInput.value.style.height = 'auto';
+  abortActiveStream();
+  const controller = new AbortController();
+  activeStreamAbort = controller;
   sending.value = true;
+  hasStreamedFirstToken.value = false;
 
   const streamSessionId = conversationId.value ?? null;
   const assistantMessageId = Date.now() + Math.random();
+  streamingMessageId.value = assistantMessageId;
   messages.value.push({
     id: assistantMessageId,
     role: 'ai',
     text: '',
+    references: [],
     time: formatTime(),
   });
   scrollToBottom();
@@ -639,27 +966,32 @@ async function sendMessage(text) {
 
   try {
     await streamChat(
-      { sessionId: streamSessionId, userMessage: value },
+      { sessionId: streamSessionId, userMessage: value, mode: companionMode.value, signal: controller.signal },
       {
         start: applyStreamMeta,
+        emotion: applyEmotionSignal,
         done: applyStreamMeta,
         delta(payload) {
+          if (controller.signal.aborted) return;
+          hasStreamedFirstToken.value = true;
           streamedText += payload.content || '';
           const target = assistantMessage();
           if (target) target.text = streamedText;
           scrollToBottom();
         },
         reference(payload) {
+          if (controller.signal.aborted) return;
           const target = assistantMessage();
           if (target) target.references = payload.articles || [];
         },
-      },
+      }
     );
-    if (!streamedText) {
+    if (!controller.signal.aborted && !streamedText) {
       const target = assistantMessage();
       if (target) target.text = '我这边没有收到回复，请稍后再试一次。';
     }
   } catch (error) {
+    if (controller.signal.aborted || error?.name === 'AbortError') return;
     const target = assistantMessage();
     if (target && !streamedText) {
       target.text = `暂时无法连接咨询服务：${error.message}`;
@@ -668,12 +1000,18 @@ async function sendMessage(text) {
       ElMessage.error(error.message || '咨询服务连接失败');
     }
   } finally {
-    sending.value = false;
-    scrollToBottom();
+    if (activeStreamAbort === controller) {
+      activeStreamAbort = null;
+      sending.value = false;
+      streamingMessageId.value = null;
+      scrollToBottom();
+    }
   }
 }
 
 async function logout() {
+  abortActiveStream();
+  soundscape.stopAll();
   await logoutRequest();
   router.replace('/');
 }
@@ -685,283 +1023,640 @@ onMounted(() => {
   }
   loadRecentConversations();
 });
+
+onUnmounted(() => {
+  abortActiveStream();
+  window.clearTimeout(logoTapTimer);
+});
 </script>
 
 <style scoped>
 .chat-app {
+  --aura-1: #bfece3;
+  --aura-2: #fde9c4;
+  --aura-3: #d9f1ec;
+  --panel-bg: rgba(255, 255, 255, 0.82);
+  --sidebar-bg: rgba(248, 252, 251, 0.88);
+  --text-main: #1f333a;
+  --text-sub: #5d747b;
+  --bubble-ai-bg: rgba(242, 248, 246, 0.94);
+  --bubble-user-bg: linear-gradient(135deg, #3e9b8d 0%, #2b7b70 100%);
+  --border-soft: rgba(58, 148, 134, 0.13);
+
+  position: relative;
   display: flex;
   height: 100vh;
   height: 100dvh;
   flex-direction: column;
   overflow: hidden;
-  color: #334155;
-  background: #f8fafc;
+  color: var(--text-main);
+  background: #f2f8f6;
+  transition: background 0.8s ease, color 0.5s ease;
 }
+
+/* 情绪共鸣氛围主题 */
+.chat-app.aura-sunny {
+  --aura-1: #ffe3a6;
+  --aura-2: #c9f0e4;
+  --aura-3: #fff2d4;
+}
+.chat-app.aura-anxious {
+  --aura-1: #c3e2fb;
+  --aura-2: #c9f1e8;
+  --aura-3: #e3f0fd;
+}
+.chat-app.aura-stressed {
+  --aura-1: #fadbc0;
+  --aura-2: #cdebe4;
+  --aura-3: #f5e6d8;
+}
+.chat-app.aura-rainy {
+  --aura-1: #d9d4f7;
+  --aura-2: #c8e7ea;
+  --aura-3: #ebe8fa;
+}
+.chat-app.aura-night,
+.chat-app.aura-twilight {
+  --aura-1: #9bc4df;
+  --aura-2: #b9b5e6;
+  --aura-3: #b8ded9;
+}
+
+/* 深夜静谧模式 */
+.chat-app.night-mode {
+  --aura-1: #1d575b;
+  --aura-2: #2d3561;
+  --aura-3: #183d4a;
+  --panel-bg: rgba(17, 29, 38, 0.84);
+  --sidebar-bg: rgba(13, 24, 32, 0.88);
+  --text-main: #e6f1f0;
+  --text-sub: #95adb3;
+  --bubble-ai-bg: rgba(31, 49, 60, 0.92);
+  --bubble-user-bg: linear-gradient(135deg, #3c9587 0%, #2a6c64 100%);
+  --border-soft: rgba(120, 200, 188, 0.16);
+  background: #0d1821;
+}
+
+.ambient-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.aurora {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(85px);
+  opacity: 0.65;
+  transition: background 1.2s ease;
+  animation: xqAuraDrift 18s ease-in-out infinite;
+}
+.a1 {
+  width: 520px;
+  height: 520px;
+  top: -160px;
+  left: -100px;
+  background: var(--aura-1);
+}
+.a2 {
+  width: 480px;
+  height: 480px;
+  right: -110px;
+  top: 12%;
+  background: var(--aura-2);
+  animation-delay: -5s;
+}
+.a3 {
+  width: 420px;
+  height: 420px;
+  bottom: -150px;
+  left: 36%;
+  background: var(--aura-3);
+  animation-delay: -11s;
+}
+
+/* 顶栏 */
 .chat-header {
+  position: relative;
+  z-index: 5;
   display: flex;
-  height: 76px;
+  height: 68px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  padding: 0 max(7vw, 28px);
-  background: rgba(255, 255, 255, 0.92);
+  gap: 16px;
+  padding: 0 max(3vw, 22px);
+  background: var(--panel-bg);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border-soft);
 }
-.brand,
-.brand > div,
-.header-actions,
-.counselor-intro,
-.message-row {
+.brand-wrap {
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 .brand {
+  display: flex;
+  align-items: center;
   gap: 10px;
   color: inherit;
   text-decoration: none;
 }
-.brand-mark,
-.ai-avatar,
-.message-avatar {
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-  color: #fff;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  font-weight: 700;
-}
 .brand-mark {
   width: 36px;
   height: 36px;
-  font-size: 17px;
+  border-radius: 12px;
   object-fit: cover;
-}
-.brand div {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  box-shadow: 0 4px 12px rgba(42, 122, 112, 0.2);
 }
 .brand strong {
-  color: #1e293b;
-  font-size: 17px;
+  display: block;
+  font-size: 16px;
+  color: var(--text-main);
 }
 .brand small {
-  color: #94a3b8;
   font-size: 10px;
+  color: var(--text-sub);
 }
+.secret-star-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--xq-amber);
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform 0.3s, background 0.2s;
+}
+.secret-star-btn:hover {
+  transform: rotate(75deg) scale(1.1);
+  background: rgba(230, 166, 55, 0.14);
+}
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tool-pill,
+.icon-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--text-main);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.night-mode .tool-pill,
+.night-mode .icon-pill {
+  background: rgba(255, 255, 255, 0.08);
+}
+.tool-pill:hover:not(:disabled),
+.icon-pill:hover {
+  border-color: var(--xq-teal);
+  transform: translateY(-1px);
+}
+.tool-pill:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.insight-pill {
+  background: linear-gradient(135deg, rgba(254, 246, 228, 0.9), rgba(230, 244, 241, 0.9));
+  color: #256e64;
+  font-weight: 600;
+}
+.night-mode .insight-pill {
+  background: rgba(58, 148, 134, 0.25);
+  color: #9be4d6;
+}
+
 .public-nav {
   display: flex;
   align-items: center;
-  gap: 30px;
+  gap: 22px;
+  font-size: 14px;
 }
 .public-nav a {
-  color: #52636b;
+  color: var(--text-sub);
   text-decoration: none;
+  font-weight: 500;
+  transition: color 0.2s;
 }
+.public-nav a:hover,
 .public-nav a.active {
-  color: #2e8277;
+  color: var(--xq-teal);
 }
 .public-nav .logout {
-  padding: 10px 18px;
+  padding: 7px 15px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   color: #fff;
-  background: #4b9f91;
+  background: linear-gradient(135deg, #43a192, #2b7b70);
+  font-size: 12.5px;
   cursor: pointer;
-  font: inherit;
+}
+
+/* 主体玻璃容器 */
+.chat-shell {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  padding: 16px max(2.5vw, 18px) 18px;
+  display: flex;
+  justify-content: center;
 }
 .chat-layout {
   display: grid;
   width: 100%;
-  max-width: 1180px;
+  max-width: 1320px;
   min-height: 0;
-  flex: 1;
-  margin: 0 auto;
-  grid-template-columns: 280px 1fr;
-  grid-template-rows: minmax(0, 1fr);
-  background: #fff;
-  box-shadow: 0 8px 30px #1e293b08;
+  grid-template-columns: 286px 1fr;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  background: var(--panel-bg);
+  backdrop-filter: blur(22px);
+  box-shadow: var(--xq-shadow-lg);
 }
+
+/* 左侧栏 */
 .conversation-list {
   display: flex;
   min-height: 0;
   flex-direction: column;
-  overflow-y: auto;
-  padding: 26px 16px;
-  border-right: 1px solid #edf1f6;
-  background: #fbfcff;
+  padding: 18px 14px 14px;
+  border-right: 1px solid var(--border-soft);
+  background: var(--sidebar-bg);
 }
 .new-chat {
-  padding: 12px;
-  border: 1px solid #c7d2fe;
-  border-radius: 10px;
-  color: #4f46e5;
-  background: #eef2ff;
-  cursor: pointer;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  background: linear-gradient(135deg, #43a192, #2c7e72);
+  font-size: 13.5px;
   font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(44, 126, 114, 0.25);
+  transition: transform 0.15s, box-shadow 0.2s;
 }
+.new-chat:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(44, 126, 114, 0.32);
+}
+
+.sidebar-search {
+  margin-top: 12px;
+}
+.sidebar-search input {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--text-main);
+  font-size: 12.5px;
+  outline: 0;
+}
+.night-mode .sidebar-search input {
+  background: rgba(255, 255, 255, 0.06);
+}
+.sidebar-search input:focus {
+  border-color: var(--xq-teal);
+}
+
 .list-label {
-  margin: 28px 10px 10px;
-  color: #94a3b8;
+  margin: 16px 8px 8px;
+  color: var(--text-sub);
   font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+.conversation-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .conversation {
   display: flex;
   align-items: center;
   width: 100%;
-  gap: 10px;
-  padding: 12px 10px;
-  border: 0;
-  border-radius: 10px;
-  text-align: left;
-  background: transparent;
+  gap: 9px;
+  padding: 10px 10px;
+  border-radius: 12px;
   cursor: pointer;
+  transition: background 0.18s;
+}
+.conversation:hover {
+  background: rgba(58, 148, 134, 0.08);
 }
 .conversation.active {
-  background: #eef2ff;
+  background: rgba(58, 148, 134, 0.15);
 }
 .conversation-icon {
-  color: #818cf8;
-  font-size: 18px;
+  font-size: 14px;
+  opacity: 0.85;
 }
 .conversation-copy {
   display: flex;
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
-.conversation-copy strong,
-.conversation-copy small {
+.conversation-copy strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 500;
+}
+.conversation.pinned .conversation-copy strong {
+  color: var(--xq-teal);
+  font-weight: 600;
+}
+.conversation-copy small {
+  color: var(--text-sub);
+  font-size: 10.5px;
 }
 .conversation-name-input {
   min-width: 0;
   flex: 1;
   padding: 4px 6px;
-  border: 1px solid #a5b4fc;
-  border-radius: 5px;
+  border: 1px solid var(--xq-teal);
+  border-radius: 6px;
   outline: 0;
-  color: #475569;
-  background: #fff;
-  font: inherit;
+  color: var(--text-main);
+  background: var(--panel-bg);
   font-size: 13px;
-}
-.conversation-menu {
-  flex: 0 0 auto;
-  line-height: 1;
 }
 .menu-button {
   padding: 3px 5px;
   border: 0;
-  color: #94a3b8;
+  color: var(--text-sub);
   background: transparent;
   cursor: pointer;
   font-size: 15px;
-  line-height: 1;
 }
-.menu-button:hover {
-  color: #6366f1;
-}
-.pin-mark {
-  margin-right: 3px;
-  font-size: 10px;
-}
-.conversation.pinned .conversation-copy strong {
-  color: #4f46e5;
-}
-.conversation span:last-child {
+
+.mood-shortcut-card {
+  margin-top: 12px;
+  padding: 11px 12px;
+  border-radius: 14px;
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  background: linear-gradient(135deg, rgba(254, 246, 228, 0.85), rgba(230, 244, 241, 0.85));
+  border: 1px solid rgba(58, 148, 134, 0.16);
+  color: #1f333a;
+  transition: transform 0.2s;
 }
-.conversation strong {
-  color: #475569;
-  font-size: 13px;
-  font-weight: 500;
+.night-mode .mood-shortcut-card {
+  background: rgba(58, 148, 134, 0.16);
+  color: #dff4f0;
 }
-.conversation small {
-  color: #a1aab8;
-  font-size: 10px;
+.mood-shortcut-card:hover {
+  transform: translateY(-2px);
 }
+.mood-shortcut-card strong {
+  display: block;
+  font-size: 12.5px;
+}
+.mood-shortcut-card small {
+  font-size: 10.5px;
+  opacity: 0.72;
+}
+.mood-shortcut-card i {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 700;
+}
+
 .privacy-note {
-  margin-top: auto;
-  padding: 14px 10px;
-  color: #94a3b8;
-  font-size: 10px;
-  line-height: 1.7;
+  margin-top: 10px;
+  padding: 8px 6px 2px;
+  color: var(--text-sub);
+  font-size: 10.5px;
+  line-height: 1.6;
 }
+
+/* 右侧主区域 */
 .chat-panel {
   display: flex;
-  height: 100%;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  background: radial-gradient(circle at 50% 0, #f5f3ff 0, #fff 260px);
 }
 .counselor-intro {
-  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
-  padding: 28px 8%;
-  border-bottom: 1px solid #f0f2f7;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.intro-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 .ai-avatar {
-  width: 43px;
-  height: 43px;
-  flex: 0 0 auto;
+  position: relative;
+  width: 44px;
+  height: 44px;
   border-radius: 14px;
-  overflow: hidden;
+  overflow: visible;
 }
 .ai-avatar img {
   width: 100%;
   height: 100%;
+  border-radius: 14px;
   object-fit: cover;
+  box-shadow: 0 6px 16px rgba(36, 98, 90, 0.22);
 }
-.counselor-intro strong {
-  color: #1e293b;
-  font-size: 15px;
-}
-.counselor-intro p {
-  margin: 4px 0 0;
-  color: #94a3b8;
-  font-size: 12px;
-}
-.online {
-  margin-left: auto;
-  color: #10b981;
-  font-size: 11px;
-}
-.online i {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 5px;
+.avatar-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: #10b981;
+  border: 2px solid #fff;
 }
+.intro-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.counselor-intro strong {
+  font-size: 15px;
+  color: var(--text-main);
+}
+.emotion-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(58, 148, 134, 0.14);
+  color: var(--xq-teal);
+  font-size: 11px;
+  font-weight: 600;
+}
+.counselor-intro p {
+  margin: 3px 0 0;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.mode-switcher {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(58, 148, 134, 0.08);
+}
+.mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.mode-btn.active {
+  background: #fff;
+  color: #226b61;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(36, 98, 90, 0.14);
+}
+.night-mode .mode-btn.active {
+  background: rgba(58, 148, 134, 0.35);
+  color: #e6f7f4;
+}
+
+/* 危机守护 & 呼吸轻提示 */
+.crisis-banner {
+  margin: 12px 28px 0;
+  padding: 13px 16px;
+  border-radius: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: linear-gradient(135deg, #fff6e5, #ffedd5);
+  border: 1px solid #f5b963;
+  color: #6b3f0c;
+}
+.crisis-icon {
+  font-size: 20px;
+}
+.crisis-body strong {
+  display: block;
+  font-size: 13.5px;
+  margin-bottom: 4px;
+}
+.crisis-body p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.crisis-close {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: #9a6423;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.breath-nudge {
+  margin: 10px 28px 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: linear-gradient(135deg, rgba(230, 245, 242, 0.92), rgba(242, 249, 247, 0.92));
+  border: 1px solid rgba(58, 148, 134, 0.25);
+  color: #205c53;
+  font-size: 12.5px;
+}
+.night-mode .breath-nudge {
+  background: rgba(58, 148, 134, 0.22);
+  color: #c8f0e8;
+}
+.nudge-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.nudge-go {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--xq-teal);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nudge-dismiss {
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* 消息流 */
 .messages {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 28px 10%;
+  padding: 24px 7%;
 }
 .message-row {
+  display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: 10px;
   margin-bottom: 20px;
+  animation: xqRiseIn 0.35s ease;
 }
 .message-row.user {
   justify-content: flex-end;
 }
 .message-avatar {
-  width: 27px;
-  height: 27px;
+  width: 32px;
+  height: 32px;
   flex: 0 0 auto;
-  border-radius: 9px;
-  font-size: 12px;
+  border-radius: 11px;
   overflow: hidden;
+  box-shadow: 0 4px 12px rgba(36, 98, 90, 0.16);
 }
 .message-avatar img {
   width: 100%;
@@ -969,246 +1664,345 @@ onMounted(() => {
   object-fit: cover;
 }
 .bubble {
-  max-width: min(560px, 75%);
-  padding: 12px 15px;
-  border-radius: 5px 14px 14px;
-  color: #475569;
-  background: #f1f5f9;
-  font-size: 13px;
-  line-height: 1.7;
+  max-width: min(620px, 78%);
+  padding: 14px 18px;
+  border-radius: 6px 18px 18px 18px;
+  color: var(--text-main);
+  background: var(--bubble-ai-bg);
+  border: 1px solid var(--border-soft);
+  font-size: 14px;
+  line-height: 1.8;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  box-shadow: 0 4px 16px rgba(28, 66, 61, 0.04);
 }
 .user .bubble {
-  border-radius: 14px 14px 5px;
+  border-radius: 18px 18px 6px 18px;
+  border-color: transparent;
   color: #fff;
-  background: #6366f1;
+  background: var(--bubble-user-bg);
+  box-shadow: 0 8px 22px rgba(43, 123, 112, 0.24);
 }
-.bubble small {
-  display: block;
-  margin-top: 4px;
-  color: #a1aab8;
-  font-size: 9px;
+.bubble-plain {
+  white-space: pre-wrap;
 }
-.user .bubble small {
-  color: #c7d2fe;
+.bubble-rich :deep(p) {
+  margin: 0 0 8px;
+}
+.bubble-rich :deep(p:last-child) {
+  margin-bottom: 0;
+}
+.bubble-rich :deep(.xq-md-gap) {
+  height: 6px;
+}
+.bubble-rich :deep(.xq-md-list) {
+  margin: 6px 0 8px;
+  padding-left: 18px;
+}
+.bubble-rich :deep(.xq-md-list li) {
+  margin-bottom: 4px;
+}
+
+.stream-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 3px;
+  border-radius: 2px;
+  vertical-align: middle;
+  background: var(--xq-teal);
+  animation: blinkCursor 0.8s ease-in-out infinite;
+}
+@keyframes blinkCursor {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.bubble-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.bubble-footer small {
+  color: var(--text-sub);
+  opacity: 0.75;
+  font-size: 10.5px;
+}
+.user .bubble-footer small {
+  color: rgba(255, 255, 255, 0.78);
 }
 .bubble-actions {
   display: flex;
-  gap: 12px;
-  margin-top: 6px;
+  gap: 10px;
 }
 .bubble-actions button {
   padding: 0;
   border: 0;
-  color: #94a3b8;
+  color: var(--text-sub);
   background: none;
-  font-size: 11px;
+  font-size: 11.5px;
   cursor: pointer;
 }
 .bubble-actions button:hover {
-  color: #6366f1;
+  color: var(--xq-teal);
 }
+
+/* 推荐知识库玻璃卡片 */
+.article-refs {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-soft);
+}
+.ref-label {
+  margin: 0 0 8px;
+  color: var(--xq-teal);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ref-card {
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid rgba(58, 148, 134, 0.2);
+  background: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+}
+.night-mode .ref-card {
+  background: rgba(15, 29, 38, 0.72);
+}
+.ref-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--xq-teal);
+  box-shadow: 0 8px 20px rgba(58, 148, 134, 0.14);
+}
+.ref-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ref-card strong {
+  color: var(--text-main);
+  font-size: 13.5px;
+}
+.ref-cat {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--xq-teal-soft);
+  color: var(--xq-teal-deep);
+  font-size: 10.5px;
+}
+.ref-card p {
+  margin: 6px 0;
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ref-cta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--xq-teal);
+}
+
 .load-earlier {
   display: block;
   margin: 0 auto 18px;
   padding: 6px 16px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border-soft);
   border-radius: 999px;
-  color: #64748b;
-  background: #fff;
+  color: var(--text-sub);
+  background: rgba(255, 255, 255, 0.7);
   font-size: 12px;
   cursor: pointer;
 }
-.load-earlier:hover:enabled {
-  border-color: #c7d2fe;
-  color: #6366f1;
-}
-.load-earlier:disabled {
-  cursor: default;
-  opacity: 0.7;
-}
+
 .typing {
-  display: flex;
-  gap: 4px;
-  margin-left: calc(27px + 9px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
 }
-.message-row.ai.sending {
-  margin-top: -11px;
+.typing-text {
+  font-size: 12.5px;
+  color: var(--text-sub);
+  margin-right: 4px;
 }
 .typing i {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: #94a3b8;
-  animation: pulse 1s infinite alternate;
-}
-.typing i:nth-child(2) {
-  animation-delay: 0.2s;
+  background: var(--xq-teal);
+  animation: pulseDot 1s infinite alternate;
 }
 .typing i:nth-child(3) {
+  animation-delay: 0.2s;
+}
+.typing i:nth-child(4) {
   animation-delay: 0.4s;
 }
-@keyframes pulse {
+@keyframes pulseDot {
   from {
-    opacity: 0.3;
+    opacity: 0.25;
+    transform: translateY(0);
   }
   to {
     opacity: 1;
+    transform: translateY(-3px);
   }
 }
+
+/* 快捷灵感与输入区 */
 .suggestions {
   display: flex;
-  flex: 0 0 auto;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 0 10% 12px;
+  padding: 0 7% 10px;
 }
 .suggestions button {
-  padding: 8px 13px;
-  border: 1px solid #e0e7ff;
-  border-radius: 20px;
-  color: #6366f1;
-  background: #fafaff;
+  padding: 7px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  color: var(--text-sub);
+  background: rgba(255, 255, 255, 0.65);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
+  transition: all 0.2s;
 }
+.night-mode .suggestions button {
+  background: rgba(255, 255, 255, 0.06);
+}
+.suggestions button:hover {
+  border-color: var(--xq-teal);
+  color: var(--xq-teal);
+  transform: translateY(-1px);
+}
+
 .composer {
   display: flex;
-  flex: 0 0 auto;
   align-items: flex-end;
   gap: 10px;
-  margin: 0 10%;
-  padding: 10px 10px 10px 15px;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  background: #fff;
+  margin: 0 7%;
+  padding: 10px 10px 10px 16px;
+  border: 1.5px solid var(--border-soft);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.88);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.night-mode .composer {
+  background: rgba(255, 255, 255, 0.06);
+}
+.composer:focus-within {
+  border-color: var(--xq-teal);
+  box-shadow: 0 0 0 4px rgba(58, 148, 134, 0.12);
 }
 .composer textarea {
   flex: 1;
   resize: none;
   border: 0;
   outline: 0;
-  color: #475569;
-  font-size: 13px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 14px;
   line-height: 24px;
+  max-height: 132px;
 }
 .composer textarea::placeholder {
-  color: #b0bac8;
+  color: var(--text-sub);
+  opacity: 0.7;
 }
 .send {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
   place-items: center;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   color: #fff;
-  background: #6366f1;
+  background: linear-gradient(135deg, #43a192, #2b7b70);
   cursor: pointer;
-  font-size: 20px;
+  font-size: 18px;
+  font-weight: 700;
+  transition: transform 0.15s;
+}
+.send:not(:disabled):hover {
+  transform: translateY(-1px);
 }
 .send:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: not-allowed;
 }
+
 .disclaimer {
-  flex: 0 0 auto;
-  margin: 10px 10% 16px;
-  color: #b0bac8;
+  margin: 9px 7% 12px;
+  color: var(--text-sub);
+  opacity: 0.72;
   text-align: center;
-  font-size: 9px;
+  font-size: 10.5px;
 }
-@media (max-width: 700px) {
-  .chat-header {
-    padding: 0 18px;
-  }
-  .brand small {
+
+.article-meta-bar {
+  margin-bottom: 14px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.article-tags {
+  font-size: 12px;
+  color: var(--xq-muted);
+}
+.detail-content {
+  max-height: 60vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  color: var(--xq-ink-soft);
+  font-size: 14.5px;
+  line-height: 1.95;
+}
+
+@media (max-width: 1024px) {
+  .header-tools .tool-pill span:last-child {
     display: none;
   }
+}
+@media (max-width: 780px) {
   .public-nav {
     gap: 10px;
     font-size: 12px;
   }
-  .public-nav .logout {
-    padding: 8px 10px;
+  .chat-shell {
+    padding: 0;
   }
   .chat-layout {
-    display: flex;
-    flex-direction: column;
+    border-radius: 0;
+    grid-template-columns: 1fr;
   }
   .conversation-list {
     display: none;
   }
-  .chat-panel {
-    flex: 1;
-    min-height: 0;
-  }
   .counselor-intro {
-    padding: 20px;
-  }
-  .counselor-intro p {
-    max-width: 220px;
+    padding: 14px 16px;
   }
   .messages,
-  .suggestions,
-  .composer,
-  .disclaimer {
-    margin-left: 0;
-    margin-right: 0;
+  .suggestions {
     padding-left: 16px;
     padding-right: 16px;
   }
-}
-
-.article-refs {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid #e5e7eb;
-}
-.ref-label {
-  margin: 0 0 8px;
-  color: #6b7280;
-  font-size: 12px;
-  font-weight: 600;
-}
-.ref-card {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
-  background: #f9fafb;
-}
-.ref-card:hover {
-  border-color: #818cf8;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.12);
-}
-.ref-card strong {
-  color: #1f2937;
-  font-size: 13px;
-}
-.ref-card small {
-  color: #9ca3af;
-  font-size: 11px;
-}
-.ref-card p {
-  margin: 4px 0 0;
-  color: #6b7280;
-  font-size: 12px;
-  line-height: 1.5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.detail-content {
-  white-space: pre-wrap;
-  color: #53646a;
-  line-height: 1.9;
+  .composer,
+  .disclaimer {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
 }
 </style>

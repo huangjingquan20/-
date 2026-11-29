@@ -1,49 +1,47 @@
 <template>
-  <div class="common-layout">
-    <el-container class="app-shell">
-      <Sidebar />
-      <main class="main-shell">
-        <div class="page-main">
+  <div class="admin-layout">
+    <Sidebar />
+    <div class="admin-body">
+      <Navbar />
+      <main class="admin-main">
+        <div class="admin-container">
           <router-view />
         </div>
       </main>
-    </el-container>
+    </div>
   </div>
 </template>
 
 <script setup>
 import Sidebar from './Sidebar.vue';
+import Navbar from './Navbar.vue';
 </script>
 
-<style>
-body {
-  margin: 0;
-  padding: 0;
-}
-.common-layout,
-.app-shell {
+<style scoped>
+.admin-layout {
   min-height: 100vh;
+  background: #f5f8f7;
 }
-.app-shell {
-  display: block;
-}
-.main-shell {
-  min-width: 0;
-  margin-left: 248px;
-  width: calc(100% - 248px);
-}
-.page-main {
+.admin-body {
   min-height: 100vh;
-  padding: 24px;
-  background: #f3f6f8;
+  margin-left: 232px;
+  display: flex;
+  flex-direction: column;
 }
-@media (max-width: 800px) {
-  .main-shell {
-    margin-left: 76px;
-    width: calc(100% - 76px);
+.admin-main {
+  flex: 1;
+  padding: 24px 32px 44px;
+}
+.admin-container {
+  max-width: 1300px;
+  margin: 0 auto;
+}
+@media (max-width: 860px) {
+  .admin-body {
+    margin-left: 68px;
   }
-  .page-main {
-    padding: 20px 16px 32px;
+  .admin-main {
+    padding: 18px 16px 32px;
   }
 }
 </style>

@@ -1,0 +1,16 @@
+# 本地开发敏感配置模板：复制为 application-local.yml 后填入真实凭据（application-local.yml 已被 .gitignore 忽略）
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/psychological_ai?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: YOUR_MYSQL_PASSWORD
+  ai:
+    openai:
+      api-key: YOUR_DEEPSEEK_API_KEY
+      base-url: https://api.deepseek.com
+      chat:
+        options:
+          model: deepseek-chat
+
+security:
+  jwt-secret: REPLACE_WITH_A_RANDOM_64_CHAR_SECRET_KEY

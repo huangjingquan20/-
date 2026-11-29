@@ -1,20 +1,26 @@
 package com.xinqing.ai.chat.controller;
 
+import com.xinqing.ai.alert.service.CrisisAlertService;
 import com.xinqing.ai.chat.dto.ChatRegenerateRequest;
 import com.xinqing.ai.chat.dto.ChatStreamRequest;
+import com.xinqing.ai.chat.dto.ConversationInsightResponse;
 import com.xinqing.ai.chat.dto.ConversationMessageResponse;
 import com.xinqing.ai.chat.dto.PinConversationRequest;
 import com.xinqing.ai.chat.dto.RenameConversationRequest;
 import com.xinqing.ai.chat.mapper.ChatMapper;
 import com.xinqing.ai.chat.service.ChatService;
+import com.xinqing.ai.chat.service.EmotionAnalyzer;
 import com.xinqing.ai.common.ApiResponse;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import reactor.core.Disposable;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -35,23 +41,16 @@ public class ChatController {
   private static final long SSE_TIMEOUT = 300_000L;
 
   private final ChatService chatService;
+  private final CrisisAlertService crisisAlertService;
 
-  public ChatController(ChatService chatService) {
+  public ChatController(ChatService chatService, CrisisAlertService crisisAlertService) {
     this.chatService = chatService;
+    this.crisisAlertService = crisisAlertService;
   }
 
   /**
    * 流式对话接口。使用 SseEmitter 推送 SSE 事件序列：
-   * <pre>
-   *   event: message
-   *   data: {"type":"start","sessionId":1,"title":"..."}
-   *
-   *   event: message
-   *   data: {"type":"delta","content":"你好"}
-   *
-   *   event: message
-   *   data: {"type":"done","sessionId":1,"title":"..."}
-   * </pre>
+   * start -> emotion -> reference(optional) -> delta* -> done
    */
   @PostMapping(value = "/stream", produces = "text/event-stream")
   public SseEmitter stream(
@@ -63,7 +62,8 @@ public class ChatController {
       ChatService.ConversationTicket ticket = chatService.beginTurn(
         userId,
         request.sessionId(),
-        request.userMessage()
+        request.userMessage(),
+        request.mode()
       );
       return streamTicket(emitter, userId, ticket);
     } catch (Exception exception) {
@@ -81,12 +81,22 @@ public class ChatController {
     try {
       ChatService.ConversationTicket ticket = chatService.prepareRegenerate(
         userId,
-        request.sessionId()
+        request.sessionId(),
+        request.mode()
       );
       return streamTicket(emitter, userId, ticket);
     } catch (Exception exception) {
       return failSse(emitter, exception);
     }
+  }
+
+  /** 生成当前会话的「心灵洞察胶囊」复盘卡片 */
+  @PostMapping("/conversations/{conversationId}/insight")
+  public ApiResponse<ConversationInsightResponse> insight(
+    @RequestAttribute("userId") Long userId,
+    @PathVariable Long conversationId
+  ) {
+    return ApiResponse.success(chatService.generateInsight(userId, conversationId));
   }
 
   @GetMapping("/conversations")
@@ -147,11 +157,33 @@ public class ChatController {
     try {
       emitter.send(buildSseEvent("start", ticketPayload(ticket)));
 
+      // 实时情绪感知与危机守护信号推送
+      EmotionAnalyzer.EmotionSignal emotion = chatService.analyzeEmotion(ticket.message());
+      try {
+        crisisAlertService.recordFromSignal(
+          userId,
+          ticket.conversationId(),
+          ticket.message(),
+          emotion
+        );
+      } catch (Exception alertEx) {
+        log.warn("写入情绪预警记录失败：{}", alertEx.getMessage());
+      }
+      Map<String, Object> emotionPayload = new HashMap<>();
+      emotionPayload.put("code", emotion.code());
+      emotionPayload.put("label", emotion.label());
+      emotionPayload.put("aura", emotion.aura());
+      emotionPayload.put("breathSuggested", emotion.breathSuggested());
+      emotionPayload.put("crisis", emotion.crisis());
+      emotionPayload.put("tip", emotion.tip());
+      emitter.send(buildSseEvent("emotion", emotionPayload));
+
       List<ChatService.RelatedArticle> relatedArticles = chatService.findRelatedArticles(
         ticket.message()
       );
       if (!relatedArticles.isEmpty()) {
-        List<Map<String, Object>> refs = relatedArticles.stream()
+        List<Map<String, Object>> refs = relatedArticles
+          .stream()
           .map(a -> {
             Map<String, Object> m = new HashMap<>();
             m.put("id", a.id());
@@ -165,26 +197,75 @@ public class ChatController {
       }
 
       StringBuilder fullReply = new StringBuilder();
-      chatService.streamReply(ticket).subscribe(
-        chunk -> {
-          fullReply.append(chunk);
-          sendQuietly(emitter, "delta", Map.of("content", chunk));
-        },
-        error -> {
-          log.warn("流式对话异常结束：{}", error.getMessage(), error);
-          sendQuietly(emitter, "error", Map.of("message", describeError(error)));
-          emitter.completeWithError(error);
-        },
-        () -> {
-          String reply = fullReply.toString().trim();
-          if (!reply.isBlank()) {
-            Long matchedArticleId = relatedArticles.isEmpty() ? null : relatedArticles.get(0).id();
-            chatService.saveReply(userId, ticket, reply, matchedArticleId);
-          }
-          sendQuietly(emitter, "done", ticketPayload(ticket));
-          emitter.complete();
+      AtomicBoolean closed = new AtomicBoolean(false);
+      AtomicReference<Disposable> subscriptionRef = new AtomicReference<>();
+
+      Runnable cancelUpstream = () -> {
+        closed.set(true);
+        Disposable disposable = subscriptionRef.getAndSet(null);
+        if (disposable != null && !disposable.isDisposed()) {
+          disposable.dispose();
         }
-      );
+      };
+
+      emitter.onCompletion(cancelUpstream);
+      emitter.onTimeout(() -> {
+        log.warn("SSE 会话流超时关闭：conversationId={}", ticket.conversationId());
+        cancelUpstream.run();
+        safeComplete(emitter, closed);
+      });
+      emitter.onError(ex -> {
+        log.debug("SSE 客户端连接异常断开：{}", ex.getMessage());
+        cancelUpstream.run();
+      });
+
+      Disposable disposable = chatService
+        .streamReply(ticket)
+        .subscribe(
+          chunk -> {
+            if (closed.get()) {
+              cancelUpstream.run();
+              return;
+            }
+            fullReply.append(chunk);
+            if (!sendQuietly(emitter, "delta", Map.of("content", chunk))) {
+              cancelUpstream.run();
+            }
+          },
+          error -> {
+            log.warn("流式对话异常结束：{}", error.getMessage(), error);
+            if (!closed.get()) {
+              sendQuietly(emitter, "error", Map.of("message", describeError(error)));
+              safeComplete(emitter, closed);
+            }
+            cancelUpstream.run();
+          },
+          () -> {
+            if (closed.get()) {
+              return;
+            }
+            try {
+              String reply = fullReply.toString().trim();
+              if (!reply.isBlank()) {
+                Long matchedArticleId = relatedArticles.isEmpty()
+                  ? null
+                  : relatedArticles.get(0).id();
+                chatService.saveReply(userId, ticket, reply, matchedArticleId);
+              }
+              sendQuietly(emitter, "done", ticketPayload(ticket));
+            } catch (Exception saveEx) {
+              log.error("保存 AI 回复失败：{}", saveEx.getMessage(), saveEx);
+              sendQuietly(emitter, "error", Map.of("message", "回复保存失败，请稍后重试"));
+            } finally {
+              safeComplete(emitter, closed);
+              cancelUpstream.run();
+            }
+          }
+        );
+      subscriptionRef.set(disposable);
+      if (closed.get()) {
+        cancelUpstream.run();
+      }
     } catch (Exception exception) {
       return failSse(emitter, exception);
     }
@@ -194,28 +275,49 @@ public class ChatController {
   private SseEmitter failSse(SseEmitter emitter, Exception exception) {
     log.warn("流式对话启动失败：{}", exception.getMessage(), exception);
     sendQuietly(emitter, "error", Map.of("message", describeError(exception)));
-    emitter.completeWithError(exception);
+    try {
+      emitter.complete();
+    } catch (IllegalStateException ignored) {
+      // 流已关闭
+    }
     return emitter;
   }
 
-  private void sendQuietly(SseEmitter emitter, String type, Map<String, Object> payload) {
+  private void safeComplete(SseEmitter emitter, AtomicBoolean closed) {
+    if (closed.compareAndSet(false, true)) {
+      try {
+        emitter.complete();
+      } catch (IllegalStateException ignored) {
+        // 容器已关闭连接
+      }
+    }
+  }
+
+  private boolean sendQuietly(SseEmitter emitter, String type, Map<String, Object> payload) {
     try {
       emitter.send(buildSseEvent(type, payload));
+      return true;
     } catch (IOException | IllegalStateException ignored) {
-      // 客户端已断开或流已关闭，忽略
+      // 客户端已断开或流已关闭
+      return false;
     }
   }
 
   private SseEmitter.SseEventBuilder buildSseEvent(String type, Map<String, Object> payload) {
     Map<String, Object> event = new HashMap<>(payload);
     event.put("type", type);
-    return SseEmitter.event()
-      .name("message")
-      .data(event);
+    return SseEmitter.event().name("message").data(event);
   }
 
   private Map<String, Object> ticketPayload(ChatService.ConversationTicket ticket) {
-    return Map.of("sessionId", ticket.conversationId(), "title", ticket.title());
+    return Map.of(
+      "sessionId",
+      ticket.conversationId(),
+      "title",
+      ticket.title(),
+      "mode",
+      ticket.mode()
+    );
   }
 
   private String describeError(Throwable exception) {

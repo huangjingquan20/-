@@ -1,7 +1,37 @@
 :root {
-  font-family: Inter, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
-  color: #1e293b;
-  background: #f5f7fb;
+  --xq-teal: #3a9486;
+  --xq-teal-deep: #256e64;
+  --xq-teal-soft: #e6f4f1;
+  --xq-teal-tint: #f2f9f7;
+  --xq-amber: #e6a637;
+  --xq-amber-soft: #fef6e4;
+  --xq-ink: #1f333a;
+  --xq-ink-soft: #566e75;
+  --xq-muted: #8aa0a6;
+  --xq-canvas: #f5faf8;
+  --xq-surface: rgba(255, 255, 255, 0.84);
+  --xq-surface-strong: rgba(255, 255, 255, 0.96);
+  --xq-border: rgba(48, 112, 102, 0.12);
+  --xq-shadow-sm: 0 6px 20px rgba(31, 66, 61, 0.06);
+  --xq-shadow-md: 0 16px 42px rgba(31, 66, 61, 0.1);
+  --xq-shadow-lg: 0 28px 72px rgba(24, 56, 52, 0.14);
+  --xq-radius-md: 14px;
+  --xq-radius-lg: 22px;
+
+  /* 统一覆盖 Element Plus 主题色为「心晴鼠尾草青」 */
+  --el-color-primary: #3a9486;
+  --el-color-primary-light-3: #68b0a5;
+  --el-color-primary-light-5: #8fc4bc;
+  --el-color-primary-light-7: #b7d9d3;
+  --el-color-primary-light-8: #cde5e1;
+  --el-color-primary-light-9: #eaf5f3;
+  --el-color-primary-dark-2: #2b7569;
+  --el-border-radius-base: 10px;
+
+  font-family:
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Inter, system-ui, -apple-system, sans-serif;
+  color: var(--xq-ink);
+  background: var(--xq-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -11,13 +41,20 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   min-width: 320px;
+  background: var(--xq-canvas);
+  color: var(--xq-ink);
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 
@@ -25,6 +62,23 @@ input {
   min-height: 100vh;
 }
 
+/* 细腻滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(58, 148, 134, 0.22);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(58, 148, 134, 0.4);
+}
+
+/* 通用治愈卡片与后台面板 */
 .page-heading {
   display: flex;
   align-items: flex-start;
@@ -35,22 +89,23 @@ input {
 
 .page-heading h1 {
   margin: 0 0 6px;
-  color: #1e293b;
+  color: var(--xq-ink);
   font-size: 24px;
   letter-spacing: -0.4px;
 }
 
 .page-heading p {
   margin: 0;
-  color: #94a3b8;
+  color: var(--xq-muted);
   font-size: 13px;
 }
 
 .panel {
   padding: 22px;
-  border: 1px solid #e8edf5;
-  border-radius: 14px;
+  border: 1px solid var(--xq-border);
+  border-radius: 16px;
   background: #fff;
+  box-shadow: var(--xq-shadow-sm);
 }
 
 .panel-title {
@@ -58,13 +113,13 @@ input {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 18px;
-  color: #1e293b;
+  color: var(--xq-ink);
   font-size: 16px;
   font-weight: 600;
 }
 
 .muted {
-  color: #94a3b8;
+  color: var(--xq-muted);
   font-size: 12px;
 }
 
@@ -74,6 +129,67 @@ input {
   align-items: center;
   gap: 12px;
   margin-bottom: 18px;
+}
+
+/* Element Plus 弹窗磨砂玻璃质感升级 */
+.el-dialog {
+  border-radius: 22px !important;
+  overflow: hidden;
+  box-shadow: var(--xq-shadow-lg) !important;
+}
+.el-dialog__header {
+  padding: 22px 26px 14px !important;
+}
+.el-dialog__title {
+  font-weight: 700 !important;
+  color: var(--xq-ink) !important;
+}
+.el-dialog__body {
+  padding: 12px 26px 26px !important;
+}
+
+/* 全局共用微动效 */
+@keyframes xqFloatSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) scale(1.03);
+  }
+}
+
+@keyframes xqAuraDrift {
+  0% {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+  }
+}
+
+@keyframes xqRiseIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes xqEqBar {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
 }
 
 @media (max-width: 600px) {

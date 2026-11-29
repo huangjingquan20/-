@@ -1,10 +1,24 @@
 <template>
   <main class="register-page">
+    <div class="aurora-bg" aria-hidden="true">
+      <span class="orb o1" />
+      <span class="orb o2" />
+    </div>
+
     <section class="register-card">
+      <router-link to="/" class="login-brand">
+        <img src="/logo.jpg" alt="心晴助手 Logo" />
+        <div>
+          <strong>心晴助手</strong>
+          <small>Healing Sanctuary</small>
+        </div>
+      </router-link>
+
       <div class="login-heading">
-        <h1>创建您的账号</h1>
-        <p>注册后开启你的心理陪伴之旅</p>
+        <h1>开启你的心晴档案</h1>
+        <p>注册后即可拥有私密 AI 陪伴对话与 14 天情绪手账</p>
       </div>
+
       <el-form @submit.prevent="submit" label-position="top">
         <el-form-item label="用户名" required>
           <el-input
@@ -17,19 +31,21 @@
         <el-form-item label="邮箱" required>
           <el-input v-model="form.email" size="large" placeholder="请输入邮箱" autocomplete="email" />
         </el-form-item>
-        <el-form-item label="昵称">
-          <el-input v-model="form.nickname" size="large" placeholder="请输入昵称（可选）" autocomplete="nickname" />
-        </el-form-item>
-        <el-form-item label="手机号">
-          <el-input v-model="form.phone" size="large" placeholder="请输入手机号（可选）" autocomplete="tel" />
-        </el-form-item>
+        <div class="two-col">
+          <el-form-item label="昵称">
+            <el-input v-model="form.nickname" size="large" placeholder="可选" autocomplete="nickname" />
+          </el-form-item>
+          <el-form-item label="手机号">
+            <el-input v-model="form.phone" size="large" placeholder="可选" autocomplete="tel" />
+          </el-form-item>
+        </div>
         <el-form-item label="密码" required>
           <el-input
             v-model="form.password"
             size="large"
             type="password"
             show-password
-            placeholder="请输入密码"
+            placeholder="至少 6 位密码"
             autocomplete="new-password"
           />
         </el-form-item>
@@ -44,8 +60,14 @@
           />
         </el-form-item>
         <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
-        <el-button class="register-button" size="large" type="primary" native-type="submit" :loading="loading">
-          注册
+        <el-button
+          class="register-button"
+          size="large"
+          type="primary"
+          native-type="submit"
+          :loading="loading"
+        >
+          立即注册
         </el-button>
       </el-form>
       <div class="back">
@@ -80,7 +102,6 @@ function validateEmail(value) {
 
 async function submit() {
   error.value = '';
-
   const username = form.username.trim();
   const email = form.email.trim();
 
@@ -88,17 +109,14 @@ async function submit() {
     error.value = '请输入账号、邮箱和密码';
     return;
   }
-
   if (!validateEmail(email)) {
     error.value = '请输入正确的邮箱格式';
     return;
   }
-
   if (form.password.length < 6) {
     error.value = '密码长度不能少于 6 位';
     return;
   }
-
   if (form.password !== form.confirmPassword) {
     error.value = '两次输入的密码不一致';
     return;
@@ -129,100 +147,113 @@ async function submit() {
 
 <style scoped>
 .register-page {
+  position: relative;
   display: grid;
   min-height: 100vh;
   place-items: center;
   padding: 24px;
-  background:
-    radial-gradient(circle at 20% 20%, #eef2ff, transparent 34%),
-    linear-gradient(135deg, #f8fafc, #f5f3ff);
+  overflow: hidden;
+  background: linear-gradient(145deg, #ecf8f5 0%, #f8fbfa 52%, #fef6e4 100%);
+}
+.aurora-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.6;
+  animation: xqAuraDrift 16s ease-in-out infinite;
+}
+.o1 {
+  width: 420px;
+  height: 420px;
+  top: -120px;
+  right: -80px;
+  background: #b7eae0;
+}
+.o2 {
+  width: 360px;
+  height: 360px;
+  left: -80px;
+  bottom: -100px;
+  background: #fde3b4;
 }
 
 .register-card {
-  width: min(100%, 410px);
-  padding: 42px 40px 32px;
-  border: 1px solid #e8edf5;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 24px 70px rgba(79, 70, 229, 0.12);
+  position: relative;
+  z-index: 2;
+  width: min(100%, 450px);
+  padding: 36px 36px 28px;
+  border: 1px solid rgba(58, 148, 134, 0.16);
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(22px);
+  box-shadow: var(--xq-shadow-lg);
+  animation: xqRiseIn 0.5s ease;
 }
 
 .login-brand {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 36px;
-  color: #1e293b;
-  font-size: 19px;
+  margin-bottom: 20px;
+  color: var(--xq-ink);
+  text-decoration: none;
 }
-
 .login-brand img {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
   object-fit: cover;
+}
+.login-brand strong {
+  display: block;
+  font-size: 17px;
+}
+.login-brand small {
+  font-size: 10px;
+  color: var(--xq-muted);
 }
 
 .login-heading h1 {
-  margin: 0 0 8px;
-  color: #1e293b;
-  font-size: 27px;
+  margin: 0 0 6px;
+  color: var(--xq-ink);
+  font-size: 24px;
 }
-
 .login-heading p {
-  margin: 0 0 28px;
-  color: #94a3b8;
+  margin: 0 0 20px;
+  color: var(--xq-ink-soft);
   font-size: 13px;
 }
-
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
 .register-card :deep(.el-form-item) {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
-
-.register-card :deep(.el-form-item__label) {
-  font-size: 14px;
-  color: #374151;
-}
-
-.register-card :deep(.el-input__wrapper) {
-  border-radius: 8px;
-  box-shadow: 0 0 0 1px #e5e7eb inset;
-}
-
-.register-card :deep(.el-input__inner) {
-  font-size: 14px;
-}
-
-.register-card :deep(.el-input__inner::placeholder) {
-  color: #a1aab8;
-}
-
 .register-button {
   width: 100%;
-  margin-top: 18px;
-  border-radius: 9px;
+  margin-top: 12px;
+  height: 44px;
+  border-radius: 12px;
+  font-weight: 600;
+  background: linear-gradient(135deg, #43a192, #2b7b70);
+  border: 0;
 }
-
 .back {
-  margin-top: 22px;
-  color: #a1aab8;
+  margin-top: 18px;
+  color: var(--xq-muted);
   text-align: center;
-  font-size: 12px;
+  font-size: 12.5px;
 }
-
 .back a {
-  color: #4f46e5;
+  color: var(--xq-teal-deep);
+  font-weight: 600;
   text-decoration: none;
-}
-
-:deep(.el-alert) {
-  margin-top: 8px;
-  border-radius: 8px;
-}
-
-@media (max-width: 480px) {
-  .register-card {
-    padding: 32px 24px 26px;
-  }
 }
 </style>

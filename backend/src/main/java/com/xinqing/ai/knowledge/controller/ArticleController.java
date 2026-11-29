@@ -26,9 +26,9 @@ public class ArticleController {
 
   @GetMapping("/{id}")
   public ApiResponse<KnowledgeArticle> detail(@PathVariable Long id) {
-    KnowledgeArticle article = articleService.findById(id);
+    KnowledgeArticle article = articleService.findPublishedById(id);
     if (article == null) {
-      return ApiResponse.failure(404, "文章不存在");
+      return ApiResponse.failure(404, "文章不存在或已下线");
     }
     articleService.incrementViews(id);
     return ApiResponse.success(article);

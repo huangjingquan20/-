@@ -29,13 +29,26 @@ target
 *.class
 *.jar
 
-# 密钥与本地覆盖配置
+# 密钥与本地覆盖配置（含真实密码/API Key，切勿提交）
 .env
 .env.*
 !.env.example
-
-# 本地开发配置（含真实密码/Key，切勿提交）
-application-local.yml
+**/application-local.yml
+**/application-local.yaml
+**/application-local.properties
+**/application-prod.yml
+**/application-prod.yaml
+**/application-prod.properties
+**/application-secret.*
+!**/application-local.yml.example
+*.pem
+*.key
+*.p12
+*.jks
+*.crt
+secrets.*
+credentials.*
+dataSources.local.xml
 
 # 本地私有笔记
 untitled-1.txt

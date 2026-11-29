@@ -3,6 +3,21 @@ import { fetchEventSource } from '@microsoft/fetch-event-source';
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081/api';
 
 const AUTH_STORAGE_KEY = 'xin晴-auth';
+let unauthorizedHandler = null;
+let lastUnauthorizedAt = 0;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
+function handleUnauthorized() {
+  clearAuth();
+  const now = Date.now();
+  if (unauthorizedHandler && now - lastUnauthorizedAt > 1200) {
+    lastUnauthorizedAt = now;
+    unauthorizedHandler();
+  }
+}
 
 export class ApiError extends Error {
   constructor(message, status = 0) {
@@ -35,7 +50,7 @@ export function authHeaders() {
 
 async function unwrap(response) {
   if (response.status === 401) {
-    clearAuth();
+    handleUnauthorized();
     throw new ApiError('登录状态已过期，请重新登录', 401);
   }
   const payload = await response.json().catch(() => null);
@@ -62,11 +77,12 @@ export async function request(path, options = {}) {
  * 以 SSE 方式请求对话接口，服务端会依次推送 start / delta / done 事件，
  * 出错时推送 error 事件。handlers 按事件类型分发。
  */
-async function openChatStream(path, body, handlers = {}) {
+async function openChatStream(path, body, handlers = {}, signal = undefined) {
   const notify = (type, payload) => handlers[type]?.(payload);
 
   await fetchEventSource(`${API_BASE_URL}${path}`, {
     method: 'POST',
+    signal,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
@@ -75,7 +91,7 @@ async function openChatStream(path, body, handlers = {}) {
     body: JSON.stringify(body),
     async onopen(response) {
       if (response.status === 401) {
-        clearAuth();
+        handleUnauthorized();
         throw new ApiError('登录状态已过期，请重新登录', 401);
       }
       if (!response.ok) {
@@ -106,14 +122,35 @@ async function openChatStream(path, body, handlers = {}) {
   });
 }
 
-/** 发送一条新消息并流式接收回复。 */
-export function streamChat({ sessionId, userMessage }, handlers = {}) {
-  return openChatStream('/chat/stream', { sessionId, userMessage }, handlers);
+/** 发送一条新消息并流式接收回复（支持陪伴模式 mode 与 AbortSignal 中止）。 */
+export function streamChat({ sessionId, userMessage, mode = 'gentle', signal }, handlers = {}) {
+  return openChatStream('/chat/stream', { sessionId, userMessage, mode }, handlers, signal);
 }
 
 /** 让 AI 重新生成当前会话的最后一条回复。 */
-export function regenerateChat({ sessionId }, handlers = {}) {
-  return openChatStream('/chat/regenerate', { sessionId }, handlers);
+export function regenerateChat({ sessionId, mode = 'gentle', signal }, handlers = {}) {
+  return openChatStream('/chat/regenerate', { sessionId, mode }, handlers, signal);
+}
+
+/** 为指定会话生成「心灵洞察胶囊」。 */
+export function generateConversationInsight(sessionId) {
+  return request(`/chat/conversations/${sessionId}/insight`, { method: 'POST' });
+}
+
+/** 情绪手账 API */
+export function fetchMoodOverview(days = 14) {
+  return request(`/mood/overview?days=${days}`);
+}
+
+export function createMoodLog(payload) {
+  return request('/mood', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteMoodLog(id) {
+  return request(`/mood/${id}`, { method: 'DELETE' });
 }
 
 /** 退出登录：先让后端吊销 token，再清掉本地登录态。 */
@@ -132,7 +169,7 @@ export async function logout() {
 export async function downloadCsv(path, filename) {
   const response = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
   if (response.status === 401) {
-    clearAuth();
+    handleUnauthorized();
     throw new ApiError('登录状态已过期，请重新登录', 401);
   }
   if (!response.ok) {

@@ -78,3 +78,32 @@ CREATE TABLE IF NOT EXISTS knowledge_article (
     KEY idx_article_category (category),
     KEY idx_article_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS mood_log (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT NOT NULL,
+    mood_code VARCHAR(32) NOT NULL COMMENT 'sunny/calm/cloudy/anxious/rainy/tired',
+    mood_label VARCHAR(32) NOT NULL,
+    intensity INT NOT NULL DEFAULT 3 COMMENT '1-5情绪强度',
+    tags VARCHAR(255) NULL COMMENT '逗号分隔的情绪触发标签',
+    note VARCHAR(500) NULL COMMENT '心情随笔',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_mood_user_time (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS crisis_alert (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT NOT NULL,
+    conversation_id BIGINT NULL,
+    risk_level VARCHAR(20) NOT NULL DEFAULT 'HIGH' COMMENT 'HIGH高危危机 / MEDIUM中度情绪风险',
+    emotion_code VARCHAR(32) NOT NULL DEFAULT 'crisis',
+    emotion_label VARCHAR(32) NOT NULL DEFAULT '需要守护',
+    trigger_message VARCHAR(500) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING待处理 / FOLLOWED已跟进 / IGNORED已忽略',
+    admin_note VARCHAR(500) NULL,
+    handled_by VARCHAR(64) NULL,
+    handled_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_alert_status_time (status, created_at),
+    KEY idx_alert_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

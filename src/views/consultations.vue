@@ -1,22 +1,25 @@
 <template>
-  <div>
-    <div class="page-heading">
+  <div class="consultations-page">
+    <div class="admin-head">
       <div>
         <h1>咨询记录</h1>
-        <p>查看和管理用户与 AI 助手的咨询会话</p>
+        <p>查看、检索与导出用户和 AI 助手的历史咨询会话</p>
       </div>
-      <el-button type="primary" :loading="exporting" @click="exportRecords">导出记录</el-button>
+      <el-button type="primary" :icon="Download" :loading="exporting" @click="exportRecords">
+        导出 CSV
+      </el-button>
     </div>
-    <section class="panel">
+
+    <section class="table-card">
       <div class="toolbar">
         <el-input
           v-model="keyword"
           clearable
-          placeholder="搜索用户或会话主题"
+          placeholder="搜索用户名或会话主题…"
           :prefix-icon="Search"
-          style="max-width: 240px"
+          style="width: 250px"
         />
-        <el-select v-model="status" placeholder="全部状态" style="width: 130px">
+        <el-select v-model="status" placeholder="全部状态" style="width: 135px">
           <el-option
             v-for="option in statusOptions"
             :key="option.value"
@@ -35,49 +38,76 @@
         :closable="false"
       />
 
-      <el-table v-loading="loading" :data="records" stripe>
-        <el-table-column prop="user" label="用户" width="190">
+      <el-table v-loading="loading" :data="records" class="clean-table" empty-text="暂无咨询记录">
+        <el-table-column prop="user" label="用户" width="180">
           <template #default="{ row }">
             <div class="user-cell">
-              <span>{{ row.user.slice(0, 1) }}</span><strong>{{ row.user }}</strong>
+              <span>{{ row.user.slice(0, 1).toUpperCase() }}</span>
+              <strong>{{ row.user }}</strong>
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="topic" label="咨询主题" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="counselor" label="咨询师" width="130" />
-        <el-table-column prop="duration" label="时长" width="100" />
-        <el-table-column prop="date" label="咨询时间" width="150" />
-        <el-table-column label="状态" width="100">
+
+        <el-table-column prop="topic" label="咨询主题" min-width="240" show-overflow-tooltip>
           <template #default="{ row }">
-            <el-tag :type="tagType(row.status)" effect="light">{{ row.status }}</el-tag>
+            <span class="topic-text">{{ row.topic }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="80">
+
+        <el-table-column prop="messageCount" label="消息数" width="90" align="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">查看</el-button>
+            <span class="num-cell">{{ row.messageCount ?? 0 }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column prop="duration" label="持续时长" width="105">
+          <template #default="{ row }">
+            <span class="muted-cell">{{ row.duration }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column prop="date" label="最近互动" width="165">
+          <template #default="{ row }">
+            <span class="muted-cell">{{ row.date }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <span class="status-pill" :class="row.status === '进行中' ? 'active' : 'closed'">
+              <i />{{ row.status }}
+            </span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="操作" width="90" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="openDetail(row)">查看详情</el-button>
           </template>
         </el-table-column>
       </el-table>
 
-      <el-pagination
-        class="pagination"
-        background
-        layout="total, prev, pager, next"
-        :total="total"
-        :page-size="SIZE"
-        :current-page="page"
-        @current-change="handlePageChange"
-      />
+      <div class="table-foot">
+        <span class="foot-total">共 {{ total }} 条会话</span>
+        <el-pagination
+          background
+          layout="prev, pager, next"
+          :total="total"
+          :page-size="SIZE"
+          :current-page="page"
+          @current-change="handlePageChange"
+        />
+      </div>
     </section>
 
-    <el-dialog
+    <!-- 简洁滑出式会话详情抽屉 -->
+    <el-drawer
       v-model="detailVisible"
       title="咨询会话详情"
-      width="min(900px, 92vw)"
-      class="detail-dialog"
+      size="min(680px, 94vw)"
       destroy-on-close
     >
-      <el-skeleton v-if="detailLoading" :rows="5" animated />
+      <el-skeleton v-if="detailLoading" :rows="6" animated />
       <el-alert
         v-else-if="detailError"
         :title="detailError"
@@ -86,41 +116,49 @@
         :closable="false"
       />
       <template v-else-if="detail">
-        <div class="summary">
+        <div class="summary-strip">
           <div>
-            <b>用户：</b><span>{{ detail.username }}</span>
+            <small>用户</small>
+            <strong>{{ detail.username }}</strong>
           </div>
           <div>
-            <b>开始时间：</b><span>{{ formatDate(detail.startedAt) }}</span>
+            <small>开始时间</small>
+            <strong>{{ formatDate(detail.startedAt) }}</strong>
           </div>
           <div>
-            <b>消息数：</b><span>{{ detail.messageCount }} 条</span>
+            <small>消息总数</small>
+            <strong>{{ detail.messageCount }} 条</strong>
           </div>
         </div>
-        <h2>对话记录</h2>
-        <div class="dialog-messages">
+
+        <div class="transcript-list">
           <div
             v-for="(message, index) in detail.messages"
             :key="`${message.createdAt}-${index}`"
-            class="dialog-message"
+            class="msg-item"
             :class="message.role === 'user' ? 'from-user' : 'from-ai'"
           >
-            <div class="message-head">
-              <strong>{{ message.role === 'user' ? '用户' : 'AI助手' }}</strong
-              ><time>{{ formatDate(message.createdAt) }}</time>
+            <div class="msg-head">
+              <strong>{{ message.role === 'user' ? detail.username : '心晴 AI' }}</strong>
+              <time>{{ formatDate(message.createdAt) }}</time>
             </div>
-            <p>{{ message.content }}</p>
+            <p class="msg-body">{{ message.content }}</p>
+            <div v-if="message.references?.length" class="msg-ref">
+              <span>推荐阅读：</span>
+              <span v-for="refItem in message.references" :key="refItem.id" class="ref-tag">
+                《{{ refItem.title }}》
+              </span>
+            </div>
           </div>
         </div>
       </template>
-      <template #footer><el-button @click="detailVisible = false">关闭</el-button></template>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
 import { onMounted, ref, watch } from 'vue';
-import { Search } from '@element-plus/icons-vue';
+import { Download, Search } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { downloadCsv, request } from '../utils/api';
 
@@ -161,14 +199,9 @@ watch(status, () => {
 
 function buildQuery(targetPage, size) {
   const params = new URLSearchParams({ page: String(targetPage), size: String(size) });
-  if (keyword.value.trim()) {
-    params.set('keyword', keyword.value.trim());
-  }
-  if (status.value === '进行中') {
-    params.set('status', 'ACTIVE');
-  } else if (status.value === '已完成') {
-    params.set('status', 'CLOSED');
-  }
+  if (keyword.value.trim()) params.set('keyword', keyword.value.trim());
+  if (status.value === '进行中') params.set('status', 'ACTIVE');
+  else if (status.value === '已完成') params.set('status', 'CLOSED');
   return params.toString();
 }
 
@@ -177,7 +210,6 @@ function toRow(item) {
     id: item.conversationId,
     user: item.username || '未知用户',
     topic: item.title || '未命名会话',
-    counselor: '心晴 AI',
     duration: formatDuration(item.durationMinutes),
     date: formatDate(item.updatedAt || item.startedAt),
     status: STATUS_TEXT[item.status] || '已完成',
@@ -220,9 +252,9 @@ async function exportRecords() {
     const query = params.toString();
     await downloadCsv(
       `/admin/conversations/export${query ? `?${query}` : ''}`,
-      `咨询记录-${new Date().toISOString().slice(0, 10)}.csv`,
+      `咨询记录-${new Date().toISOString().slice(0, 10)}.csv`
     );
-    ElMessage.success('已开始下载导出文件');
+    ElMessage.success('已开始下载 CSV 文件');
   } catch (error) {
     ElMessage.error(error.message || '导出失败');
   } finally {
@@ -231,24 +263,26 @@ async function exportRecords() {
 }
 
 function formatDuration(minutes) {
-  if (minutes === null || minutes === undefined || minutes < 0) {
-    return '—';
-  }
-  if (minutes === 0) {
-    return '<1 分钟';
-  }
-  if (minutes < 60) {
-    return `${minutes} 分钟`;
-  }
-  if (minutes < 60 * 24) {
-    return `${Math.round(minutes / 60)} 小时`;
-  }
+  if (minutes === null || minutes === undefined || minutes < 0) return '—';
+  if (minutes === 0) return '< 1 分钟';
+  if (minutes < 60) return `${minutes} 分钟`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)} 小时`;
   return `${Math.round(minutes / (60 * 24))} 天`;
 }
 
-const tagType = (value) => ({ 已完成: 'success', 进行中: 'warning' })[value];
 const formatDate = (value) =>
-  value ? new Date(value).toLocaleString('zh-CN', { hour12: false }).replaceAll('/', '-') : '—';
+  value
+    ? new Date(value)
+        .toLocaleString('zh-CN', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+        .replaceAll('/', '-')
+    : '—';
 
 async function openDetail(row) {
   detailVisible.value = true;
@@ -268,9 +302,57 @@ onMounted(loadRecords);
 </script>
 
 <style scoped>
+.admin-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+.admin-head h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 700;
+  color: #192d34;
+  letter-spacing: -0.4px;
+}
+.admin-head p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #7c9298;
+}
+
+.table-card {
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid #e6eeec;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
 .list-error {
   margin-bottom: 16px;
 }
+
+.clean-table :deep(th.el-table__cell) {
+  background: #f8fbfa;
+  color: #6b8188;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-bottom: 1px solid #eaf1ef;
+}
+.clean-table :deep(td.el-table__cell) {
+  padding: 13px 0;
+  border-bottom: 1px solid #f0f5f4;
+}
+.clean-table :deep(.el-table__row:hover > td.el-table__cell) {
+  background: #f8fbfa !important;
+}
+
 .user-cell {
   display: flex;
   align-items: center;
@@ -281,73 +363,136 @@ onMounted(loadRecords);
   width: 30px;
   height: 30px;
   place-items: center;
-  border-radius: 50%;
-  color: #6366f1;
-  background: #eef2ff;
+  border-radius: 9px;
+  color: #257065;
+  background: #e9f5f2;
   font-size: 12px;
+  font-weight: 700;
 }
 .user-cell strong {
-  color: #334155;
-  font-size: 13px;
-}
-.pagination {
-  justify-content: flex-end;
-  margin-top: 22px;
-}
-.summary {
-  display: grid;
-  gap: 16px;
-  padding: 26px 24px;
-  border: 1px solid #e6eeef;
-  border-radius: 12px;
-  background: #f7faf9;
-  color: #475569;
-  font-size: 15px;
-}
-.summary b {
-  display: inline-block;
-  width: 90px;
-  color: #334155;
-}
-.detail-dialog h2 {
-  margin: 28px 0 18px;
-  color: #334155;
-  font-size: 20px;
+  color: #1f333a;
+  font-size: 13.5px;
   font-weight: 600;
 }
-.dialog-messages {
-  max-height: 420px;
-  overflow-y: auto;
-  padding: 0 4px;
-  border: 1px solid #edf0f2;
-  border-radius: 10px;
+.topic-text {
+  color: #2e454c;
+  font-size: 13.5px;
 }
-.dialog-message {
-  margin: 14px;
-  padding: 15px 18px;
-  border-radius: 10px;
+.num-cell,
+.muted-cell {
+  color: #6c8289;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
-.from-user {
-  background: #eaf5fc;
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
 }
-.from-ai {
-  background: #eff9ed;
+.status-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
 }
-.message-head {
+.status-pill.active {
+  color: #d97706;
+}
+.status-pill.active i {
+  background: #f59e0b;
+}
+.status-pill.closed {
+  color: #0f8a5f;
+}
+.status-pill.closed i {
+  background: #10b981;
+}
+
+.table-foot {
+  margin-top: 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
-  color: #334155;
 }
-.message-head time {
-  color: #8a969e;
-  font-size: 12px;
+.foot-total {
+  font-size: 12.5px;
+  color: #8aa0a6;
 }
-.dialog-message p {
+
+/* 抽屉详情 */
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 16px 18px;
+  margin-bottom: 20px;
+  border-radius: 12px;
+  background: #f6faf8;
+  border: 1px solid #e6eeec;
+}
+.summary-strip small {
+  display: block;
+  font-size: 11.5px;
+  color: #879da3;
+  margin-bottom: 4px;
+}
+.summary-strip strong {
+  font-size: 13.5px;
+  color: #1d3138;
+}
+
+.transcript-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.msg-item {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #ebf1ef;
+}
+.msg-item.from-user {
+  background: #f7faf9;
+}
+.msg-item.from-ai {
+  background: #eff8f6;
+  border-color: #d6ebe6;
+}
+.msg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.msg-head strong {
+  font-size: 12.5px;
+  color: #246f65;
+}
+.from-user .msg-head strong {
+  color: #3a5259;
+}
+.msg-head time {
+  font-size: 11.5px;
+  color: #93a6ac;
+}
+.msg-body {
   margin: 0;
-  color: #59656d;
+  color: #2d434a;
+  font-size: 13.5px;
+  line-height: 1.75;
   white-space: pre-wrap;
-  line-height: 1.7;
+}
+.msg-ref {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #d5e7e2;
+  font-size: 12px;
+  color: #5c7a76;
+}
+.ref-tag {
+  font-weight: 600;
+  color: #257065;
 }
 </style>

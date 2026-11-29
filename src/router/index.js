@@ -6,11 +6,17 @@ const backendRoutes = [
   {
     path: '/back',
     component: BackendLayout,
+    redirect: '/back/analysis',
     children: [
       {
         path: '/back/analysis',
         name: 'analysis',
         component: () => import('@/views/analysis.vue'),
+      },
+      {
+        path: '/back/alerts',
+        name: 'alerts',
+        component: () => import('@/views/alerts.vue'),
       },
       {
         path: '/back/articles',
@@ -21,6 +27,11 @@ const backendRoutes = [
         path: '/back/consultations',
         name: 'consultations',
         component: () => import('@/views/consultations.vue'),
+      },
+      {
+        path: '/back/users',
+        name: 'users',
+        component: () => import('@/views/users.vue'),
       },
     ],
   },
@@ -49,8 +60,13 @@ const router = createRouter({
       component: () => import('@/views/chat.vue'),
       meta: { requiresAuth: true, role: 'user' },
     },
+    {
+      path: '/mood',
+      name: 'mood',
+      component: () => import('@/views/mood.vue'),
+      meta: { requiresAuth: true, role: 'user' },
+    },
     ...backendRoutes,
-    { path: '/back', redirect: '/back/analysis' },
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',
@@ -60,7 +76,9 @@ const router = createRouter({
 });
 
 router.beforeEach((to) => {
-  const auth = getAuth();
+  const rawAuth = getAuth();
+  const hasValidToken = Boolean(rawAuth?.token);
+  const auth = hasValidToken ? rawAuth : null;
   const isAdmin = auth?.role === 'admin';
   if (to.meta.guestOnly && auth) {
     return isAdmin ? '/back/analysis' : '/';
@@ -69,7 +87,7 @@ router.beforeEach((to) => {
   if (isAdmin && !to.path.startsWith('/back')) return '/back/analysis';
   if (to.path.startsWith('/back') && !auth)
     return { path: '/login', query: { redirect: to.fullPath } };
-  if (to.meta.requiresAuth && !auth?.token)
+  if (to.meta.requiresAuth && !auth)
     return { path: '/login', query: { redirect: to.fullPath } };
   if (to.meta.role && auth?.role !== to.meta.role)
     return isAdmin ? '/back/analysis' : '/login';
