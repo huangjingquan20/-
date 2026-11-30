@@ -17,6 +17,14 @@ spring:
     # 本地开发请在环境变量 DB_PASSWORD 里配置，不要写回本文件
     password: ${DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 800ms
+      connect-timeout: 800ms
   ai:
     openai:
       base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
@@ -33,11 +41,21 @@ mybatis:
 
 security:
   token-header: token
-  # 默认值仅供本地开发，部署时请用 JWT_SECRET 环境变量覆盖
+  # 默认值仅供本地开发，部署时请用 JWT_SECRET 与 DATA_ENCRYPTION_KEY 环境变量覆盖
   jwt-secret: ${JWT_SECRET:dev-only-secret-please-override-with-your-own-32byte-key}
+  data-encryption-key: ${DATA_ENCRYPTION_KEY:dev-only-xinqing-aes256-key-please-override-in-prod}
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5174,http://127.0.0.1:5174}
 
 demo:
   accounts:
     # 演示账号（user/123456、admin/admin123），上线前置为 false
     enabled: ${DEMO_ACCOUNTS_ENABLED:true}
+
+app:
+  redis:
+    enabled: ${APP_REDIS_ENABLED:true}
+  rate-limit:
+    # 宽松档：兼顾高频演示与防脚本刷接口
+    chat-per-minute: ${RATE_LIMIT_CHAT_PER_MINUTE:20}
+    insight-per-minute: ${RATE_LIMIT_INSIGHT_PER_MINUTE:6}
+    register-per-hour: ${RATE_LIMIT_REGISTER_PER_HOUR:10}

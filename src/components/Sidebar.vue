@@ -65,21 +65,33 @@
           <span class="nav-label">用户管理</span>
         </router-link>
       </div>
+
+      <div class="nav-section">
+        <p class="nav-section-label">系统运维</p>
+        <router-link
+          to="/back/system"
+          class="nav-item"
+          :class="{ active: route.path === '/back/system' }"
+        >
+          <el-icon class="nav-icon"><monitor /></el-icon>
+          <span class="nav-label">系统与缓存监控</span>
+        </router-link>
+      </div>
     </div>
 
-    <div class="sidebar-status">
+    <router-link to="/back/system" class="sidebar-status">
       <span class="status-dot" />
       <div class="status-copy">
         <strong>服务运行正常</strong>
-        <small>AI 流式引擎 · 预警已就绪</small>
+        <small>Redis · AI · MySQL 巡检</small>
       </div>
-    </div>
+    </router-link>
   </aside>
 </template>
 
 <script setup>
 import { useRoute } from 'vue-router';
-import { Bell, ChatDotSquare, DataAnalysis, Document, User } from '@element-plus/icons-vue';
+import { Bell, ChatDotSquare, DataAnalysis, Document, Monitor, User } from '@element-plus/icons-vue';
 import { pendingAlertsCount } from '../utils/adminState';
 
 const route = useRoute();
@@ -215,6 +227,12 @@ const route = useRoute();
   display: flex;
   align-items: center;
   gap: 10px;
+  text-decoration: none;
+  transition: border-color 0.16s, background 0.16s;
+}
+.sidebar-status:hover {
+  border-color: #bfe0d8;
+  background: #edf7f5;
 }
 .status-dot {
   width: 8px;

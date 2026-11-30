@@ -45,7 +45,7 @@
             size="large"
             type="password"
             show-password
-            placeholder="至少 6 位密码"
+            placeholder="8~64 位，须同时包含字母和数字"
             autocomplete="new-password"
           />
         </el-form-item>
@@ -113,8 +113,13 @@ async function submit() {
     error.value = '请输入正确的邮箱格式';
     return;
   }
-  if (form.password.length < 6) {
-    error.value = '密码长度不能少于 6 位';
+  const phone = form.phone.trim();
+  if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+    error.value = '请输入正确的 11 位手机号';
+    return;
+  }
+  if (!/^(?=.*[A-Za-z])(?=.*\d).{8,64}$/.test(form.password)) {
+    error.value = '密码需为 8~64 位，且同时包含字母和数字';
     return;
   }
   if (form.password !== form.confirmPassword) {

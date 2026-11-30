@@ -844,12 +844,19 @@ async function regenerate() {
     }
   } catch (error) {
     if (controller.signal.aborted || error?.name === 'AbortError') return;
+    const isRateLimited = error instanceof ApiError && error.status === 429;
     const message = target();
     if (message && !streamedText) {
-      message.text = `暂时无法连接咨询服务：${error.message}`;
+      message.text = isRateLimited
+        ? error.message
+        : `暂时无法连接咨询服务：${error.message}`;
     }
     if (!(await redirectToLogin(error))) {
-      ElMessage.error(error.message || '重新生成失败');
+      if (isRateLimited) {
+        ElMessage.warning(error.message);
+      } else {
+        ElMessage.error(error.message || '重新生成失败');
+      }
     }
   } finally {
     if (activeStreamAbort === controller) {
@@ -992,12 +999,19 @@ async function sendMessage(text) {
     }
   } catch (error) {
     if (controller.signal.aborted || error?.name === 'AbortError') return;
+    const isRateLimited = error instanceof ApiError && error.status === 429;
     const target = assistantMessage();
     if (target && !streamedText) {
-      target.text = `暂时无法连接咨询服务：${error.message}`;
+      target.text = isRateLimited
+        ? error.message
+        : `暂时无法连接咨询服务：${error.message}`;
     }
     if (!(await redirectToLogin(error))) {
-      ElMessage.error(error.message || '咨询服务连接失败');
+      if (isRateLimited) {
+        ElMessage.warning(error.message);
+      } else {
+        ElMessage.error(error.message || '咨询服务连接失败');
+      }
     }
   } finally {
     if (activeStreamAbort === controller) {

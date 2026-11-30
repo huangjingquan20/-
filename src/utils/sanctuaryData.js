@@ -148,7 +148,9 @@ export function formatRichMessage(text = '') {
   const escaped = String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
   const withBold = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
 

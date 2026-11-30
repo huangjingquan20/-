@@ -1,6 +1,8 @@
 package com.xinqing.ai.chat.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xinqing.ai.alert.service.CrisisAlertService;
+import com.xinqing.ai.cache.AiRateLimiter;
 import com.xinqing.ai.chat.dto.ChatRegenerateRequest;
 import com.xinqing.ai.chat.dto.ChatStreamRequest;
 import com.xinqing.ai.chat.dto.ConversationInsightResponse;
@@ -11,6 +13,8 @@ import com.xinqing.ai.chat.mapper.ChatMapper;
 import com.xinqing.ai.chat.service.ChatService;
 import com.xinqing.ai.chat.service.EmotionAnalyzer;
 import com.xinqing.ai.common.ApiResponse;
+import com.xinqing.ai.security.TooManyAttemptsException;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.HashMap;
@@ -42,10 +46,19 @@ public class ChatController {
 
   private final ChatService chatService;
   private final CrisisAlertService crisisAlertService;
+  private final AiRateLimiter aiRateLimiter;
+  private final ObjectMapper objectMapper;
 
-  public ChatController(ChatService chatService, CrisisAlertService crisisAlertService) {
+  public ChatController(
+    ChatService chatService,
+    CrisisAlertService crisisAlertService,
+    AiRateLimiter aiRateLimiter,
+    ObjectMapper objectMapper
+  ) {
     this.chatService = chatService;
     this.crisisAlertService = crisisAlertService;
+    this.aiRateLimiter = aiRateLimiter;
+    this.objectMapper = objectMapper;
   }
 
   /**
@@ -55,8 +68,16 @@ public class ChatController {
   @PostMapping(value = "/stream", produces = "text/event-stream")
   public SseEmitter stream(
     @RequestAttribute("userId") Long userId,
-    @Valid @RequestBody ChatStreamRequest request
-  ) {
+    @Valid @RequestBody ChatStreamRequest request,
+    HttpServletResponse response
+  ) throws IOException {
+    try {
+      aiRateLimiter.checkChatLimit(userId);
+    } catch (TooManyAttemptsException rateEx) {
+      writeRateLimited(response, rateEx.getMessage());
+      return null;
+    }
+
     SseEmitter emitter = new SseEmitter(SSE_TIMEOUT);
     try {
       ChatService.ConversationTicket ticket = chatService.beginTurn(
@@ -75,8 +96,16 @@ public class ChatController {
   @PostMapping(value = "/regenerate", produces = "text/event-stream")
   public SseEmitter regenerate(
     @RequestAttribute("userId") Long userId,
-    @Valid @RequestBody ChatRegenerateRequest request
-  ) {
+    @Valid @RequestBody ChatRegenerateRequest request,
+    HttpServletResponse response
+  ) throws IOException {
+    try {
+      aiRateLimiter.checkChatLimit(userId);
+    } catch (TooManyAttemptsException rateEx) {
+      writeRateLimited(response, rateEx.getMessage());
+      return null;
+    }
+
     SseEmitter emitter = new SseEmitter(SSE_TIMEOUT);
     try {
       ChatService.ConversationTicket ticket = chatService.prepareRegenerate(
@@ -96,6 +125,7 @@ public class ChatController {
     @RequestAttribute("userId") Long userId,
     @PathVariable Long conversationId
   ) {
+    aiRateLimiter.checkInsightLimit(userId);
     return ApiResponse.success(chatService.generateInsight(userId, conversationId));
   }
 
@@ -318,6 +348,12 @@ public class ChatController {
       "mode",
       ticket.mode()
     );
+  }
+
+  private void writeRateLimited(HttpServletResponse response, String message) throws IOException {
+    response.setStatus(429);
+    response.setContentType("application/json;charset=UTF-8");
+    response.getWriter().write(objectMapper.writeValueAsString(ApiResponse.failure(429, message)));
   }
 
   private String describeError(Throwable exception) {

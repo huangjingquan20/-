@@ -43,6 +43,7 @@
           <el-dropdown-menu>
             <el-dropdown-item command="analysis">数据概览</el-dropdown-item>
             <el-dropdown-item command="alerts">危机预警中心</el-dropdown-item>
+            <el-dropdown-item command="system">系统与缓存监控</el-dropdown-item>
             <el-dropdown-item command="logout" divided>
               <span style="color: #dc2626">退出登录</span>
             </el-dropdown-item>
@@ -108,6 +109,7 @@ const PAGE_META = {
   articles: { title: '知识管理', desc: '科普文章与分类维护' },
   consultations: { title: '咨询记录', desc: '历史会话回溯与导出' },
   users: { title: '用户管理', desc: '账号画像与在线状态' },
+  system: { title: '系统与缓存监控', desc: 'Redis 业务域、脱敏 Key 与依赖巡检' },
 };
 
 const currentMeta = computed(() => PAGE_META[route.name] || PAGE_META.analysis);
@@ -125,6 +127,7 @@ const COMMANDS = [
   { id: 'categories', tag: '分类', tone: 'sky', title: '知识分类管理', subtitle: '管理文章分类名称与展示排序', path: '/back/articles?tab=categories' },
   { id: 'consultations', tag: '会话', tone: 'teal', title: '咨询记录与导出', subtitle: '检索用户对话记录并导出 CSV', path: '/back/consultations' },
   { id: 'users', tag: '用户', tone: 'violet', title: '用户管理与画像', subtitle: '查看在线状态、强制下线与角色权限', path: '/back/users' },
+  { id: 'system', tag: '运维', tone: 'sky', title: '系统与缓存监控', subtitle: '查看 Redis 内存水位、4 大业务域、脱敏 Key 与依赖健康', path: '/back/system' },
 ];
 
 const filteredCommands = computed(() => {
@@ -166,6 +169,10 @@ async function handleUserCommand(command) {
   }
   if (command === 'alerts') {
     router.push('/back/alerts');
+    return;
+  }
+  if (command === 'system') {
+    router.push('/back/system');
     return;
   }
   if (command === 'logout') {

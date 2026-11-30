@@ -95,7 +95,12 @@ async function openChatStream(path, body, handlers = {}, signal = undefined) {
         throw new ApiError('登录状态已过期，请重新登录', 401);
       }
       if (!response.ok) {
-        throw new ApiError(`咨询服务暂时不可用（${response.status}）`, response.status);
+        const payload = await response.json().catch(() => null);
+        const fallback =
+          response.status === 429
+            ? '请求过于频繁，请稍后再试'
+            : `咨询服务暂时不可用（${response.status}）`;
+        throw new ApiError(payload?.message || fallback, response.status);
       }
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('text/event-stream')) {

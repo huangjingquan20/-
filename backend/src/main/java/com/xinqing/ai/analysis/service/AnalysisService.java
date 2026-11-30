@@ -7,6 +7,9 @@ import com.xinqing.ai.analysis.dto.AnalysisOverviewResponse.RecentSession;
 import com.xinqing.ai.analysis.dto.AnalysisOverviewResponse.StatCard;
 import com.xinqing.ai.analysis.dto.AnalysisOverviewResponse.TrendPoint;
 import com.xinqing.ai.analysis.mapper.AnalysisMapper;
+import com.xinqing.ai.cache.RedisKeys;
+import com.xinqing.ai.cache.RedisSupport;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -14,8 +17,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AnalysisService {
 
   private static final Logger log = LoggerFactory.getLogger(AnalysisService.class);
+  private static final Duration OVERVIEW_CACHE_TTL = Duration.ofSeconds(60);
 
   private static final int ACTIVE_WINDOW_DAYS = 30;
   private static final long TREND_7D = 7L;
@@ -40,13 +46,29 @@ public class AnalysisService {
   );
 
   private final AnalysisMapper analysisMapper;
+  private final RedisSupport redisSupport;
 
   public AnalysisService(AnalysisMapper analysisMapper) {
+    this(analysisMapper, null);
+  }
+
+  @Autowired
+  public AnalysisService(AnalysisMapper analysisMapper, RedisSupport redisSupport) {
     this.analysisMapper = analysisMapper;
+    this.redisSupport = redisSupport;
   }
 
   @Transactional(readOnly = true)
   public AnalysisOverviewResponse overview() {
+    if (redisSupport != null) {
+      Optional<AnalysisOverviewResponse> cached = redisSupport.getJson(
+        RedisKeys.ADMIN_OVERVIEW,
+        AnalysisOverviewResponse.class
+      );
+      if (cached.isPresent()) {
+        return cached.get();
+      }
+    }
     LocalDate today = LocalDate.now();
     LocalDateTime now = LocalDateTime.now();
     LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
@@ -82,7 +104,7 @@ public class AnalysisService {
         ? trend30d
         : trend30d.subList(trend30d.size() - (int) TREND_7D, trend30d.size());
 
-    return new AnalysisOverviewResponse(
+    AnalysisOverviewResponse response = new AnalysisOverviewResponse(
       new StatCard(totalUsers, growth(totalUsers, usersOneMonthAgo)),
       new StatCard(monthConversations, growth(monthConversations, lastMonthConversations)),
       new StatCard(publishedArticles, growth(publishedArticles, articlesOneMonthAgo)),
@@ -94,6 +116,10 @@ public class AnalysisService {
       recentSessions(now),
       safePendingAlerts()
     );
+    if (redisSupport != null) {
+      redisSupport.setJson(RedisKeys.ADMIN_OVERVIEW, response, OVERVIEW_CACHE_TTL);
+    }
+    return response;
   }
 
   private List<MoodSlice> moodDistribution() {

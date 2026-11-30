@@ -5,9 +5,11 @@ import com.xinqing.ai.auth.dto.LoginResponse;
 import com.xinqing.ai.auth.dto.RegisterRequest;
 import com.xinqing.ai.auth.service.AuthService;
 import com.xinqing.ai.common.ApiResponse;
+import com.xinqing.ai.security.DataMasker;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,13 +25,19 @@ public class AuthController {
   }
 
   @PostMapping("/login")
-  public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-    return ApiResponse.success(authService.login(request));
+  public ApiResponse<LoginResponse> login(
+    @Valid @RequestBody LoginRequest request,
+    HttpServletRequest httpRequest
+  ) {
+    return ApiResponse.success(authService.login(request, DataMasker.extractClientIp(httpRequest)));
   }
 
   @PostMapping("/register")
-  public ApiResponse<Void> register(@Valid @RequestBody RegisterRequest request) {
-    authService.register(request);
+  public ApiResponse<Void> register(
+    @Valid @RequestBody RegisterRequest request,
+    HttpServletRequest httpRequest
+  ) {
+    authService.register(request, DataMasker.extractClientIp(httpRequest));
     return ApiResponse.success(null);
   }
 

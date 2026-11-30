@@ -45,7 +45,124 @@ public class DatabaseSchemaUpgrade implements CommandLineRunner {
     );
     ensureMoodLogTable();
     ensureCrisisAlertTable();
+    ensureSecurityAuditLogTable();
+    widenEncryptedColumns();
     ensurePerformanceIndexes();
+  }
+
+  /** 为支持 AES-256-GCM 密文落库，自动扩容敏感字段列宽（幂等，已扩容则跳过）。 */
+  private void widenEncryptedColumns() {
+    widenColumnIfNeeded("sys_user", "phone", "varchar", 255, "VARCHAR(255) NULL");
+    widenColumnToTextIfVarchar("mood_log", "note", "TEXT NULL COMMENT '心情随笔（AES-256-GCM 加密）'");
+    widenColumnToTextIfVarchar(
+      "crisis_alert",
+      "trigger_message",
+      "TEXT NOT NULL COMMENT '触发预警原文（AES-256-GCM 加密）'"
+    );
+    widenColumnToTextIfVarchar(
+      "crisis_alert",
+      "admin_note",
+      "TEXT NULL COMMENT '管理员跟进备注（AES-256-GCM 加密）'"
+    );
+    widenTextToMediumText("chat_message", "content", "MEDIUMTEXT NOT NULL");
+  }
+
+  private void widenColumnIfNeeded(
+    String table,
+    String column,
+    String expectedDataType,
+    int minCharLength,
+    String targetDefinition
+  ) {
+    if (!tableExists(table)) {
+      return;
+    }
+    var rows = jdbcTemplate.queryForList(
+      """
+      SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH
+      FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+      """,
+      table,
+      column
+    );
+    if (rows.isEmpty()) {
+      return;
+    }
+    String type = String.valueOf(rows.get(0).get("DATA_TYPE"));
+    Object lenObj = rows.get(0).get("CHARACTER_MAXIMUM_LENGTH");
+    long len = lenObj instanceof Number n ? n.longValue() : 0L;
+    if (expectedDataType.equalsIgnoreCase(type) && len < minCharLength) {
+      jdbcTemplate.execute("ALTER TABLE " + table + " MODIFY COLUMN " + column + " " + targetDefinition);
+      log.info("已扩容加密字段 {}.{} -> {}", table, column, targetDefinition);
+    }
+  }
+
+  private void widenColumnToTextIfVarchar(String table, String column, String targetDefinition) {
+    if (!tableExists(table)) {
+      return;
+    }
+    var rows = jdbcTemplate.queryForList(
+      """
+      SELECT DATA_TYPE
+      FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+      """,
+      table,
+      column
+    );
+    if (rows.isEmpty()) {
+      return;
+    }
+    String type = String.valueOf(rows.get(0).get("DATA_TYPE"));
+    if ("varchar".equalsIgnoreCase(type)) {
+      jdbcTemplate.execute("ALTER TABLE " + table + " MODIFY COLUMN " + column + " " + targetDefinition);
+      log.info("已扩容加密字段 {}.{} 为 TEXT", table, column);
+    }
+  }
+
+  private void widenTextToMediumText(String table, String column, String targetDefinition) {
+    if (!tableExists(table)) {
+      return;
+    }
+    var rows = jdbcTemplate.queryForList(
+      """
+      SELECT DATA_TYPE
+      FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?
+      """,
+      table,
+      column
+    );
+    if (rows.isEmpty()) {
+      return;
+    }
+    String type = String.valueOf(rows.get(0).get("DATA_TYPE"));
+    if ("text".equalsIgnoreCase(type)) {
+      jdbcTemplate.execute("ALTER TABLE " + table + " MODIFY COLUMN " + column + " " + targetDefinition);
+      log.info("已扩容加密字段 {}.{} 为 MEDIUMTEXT", table, column);
+    }
+  }
+
+  private void ensureSecurityAuditLogTable() {
+    if (!tableExists("security_audit_log")) {
+      jdbcTemplate.execute(
+        """
+        CREATE TABLE IF NOT EXISTS security_audit_log (
+          id BIGINT PRIMARY KEY AUTO_INCREMENT,
+          event_type VARCHAR(48) NOT NULL COMMENT '安全事件类型',
+          actor VARCHAR(64) NOT NULL COMMENT '操作者',
+          target VARCHAR(128) NOT NULL DEFAULT '-' COMMENT '目标对象',
+          client_ip VARCHAR(45) NOT NULL DEFAULT 'unknown' COMMENT '客户端IP',
+          detail VARCHAR(500) NULL COMMENT '事件摘要',
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          KEY idx_audit_created (created_at),
+          KEY idx_audit_event (event_type)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """
+      );
+      log.info("已自动创建 security_audit_log 安全审计日志表");
+    }
   }
 
   private void ensurePerformanceIndexes() {

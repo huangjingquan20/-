@@ -46,7 +46,8 @@ public class WebConfig implements WebMvcConfigurer {
     registry
       .addMapping("/api/**")
       .allowedOriginPatterns(allowedOrigins)
-      .allowedMethods("*")
-      .allowedHeaders("*");
+      .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+      .allowedHeaders("Content-Type", "token", "Accept", "Authorization")
+      .maxAge(3600);
   }
 }

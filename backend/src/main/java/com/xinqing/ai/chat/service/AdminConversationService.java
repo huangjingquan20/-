@@ -5,9 +5,12 @@ import com.xinqing.ai.chat.dto.ConversationDetailResponse;
 import com.xinqing.ai.chat.dto.ConversationMessageResponse;
 import com.xinqing.ai.chat.mapper.ChatMapper;
 import com.xinqing.ai.common.PageResponse;
+import com.xinqing.ai.security.SensitiveDataCipher;
+import com.xinqing.ai.security.SqlLikeEscape;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** 管理端「咨询记录」相关查询。 */
@@ -26,9 +29,19 @@ public class AdminConversationService {
   );
 
   private final ChatMapper chatMapper;
+  private final SensitiveDataCipher sensitiveDataCipher;
 
   public AdminConversationService(ChatMapper chatMapper) {
+    this(chatMapper, null);
+  }
+
+  @Autowired
+  public AdminConversationService(
+    ChatMapper chatMapper,
+    SensitiveDataCipher sensitiveDataCipher
+  ) {
     this.chatMapper = chatMapper;
+    this.sensitiveDataCipher = sensitiveDataCipher;
   }
 
   public PageResponse<AdminConversationResponse> findPage(
@@ -77,10 +90,13 @@ public class AdminConversationService {
               row.getArticleCategory()
             ));
           }
+          String plainContent = sensitiveDataCipher == null
+            ? row.getContent()
+            : sensitiveDataCipher.decrypt(row.getContent());
           return new ConversationMessageResponse(
             row.getId(),
             row.getRole(),
-            row.getContent(),
+            plainContent,
             row.getCreatedAt(),
             refs
           );
@@ -191,11 +207,7 @@ public class AdminConversationService {
   }
 
   private String normalizeKeyword(String keyword) {
-    if (keyword == null) {
-      return null;
-    }
-    String trimmed = keyword.trim();
-    return trimmed.isEmpty() ? null : trimmed;
+    return SqlLikeEscape.escape(keyword);
   }
 
   private Boolean normalizeActiveOnly(String status) {

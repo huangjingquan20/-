@@ -46,9 +46,9 @@ public interface AdminUserMapper {
     <where>
       <if test="keyword != null and keyword != ''">
         AND (
-          u.username LIKE CONCAT('%', #{keyword}, '%')
-          OR u.nickname LIKE CONCAT('%', #{keyword}, '%')
-          OR u.email LIKE CONCAT('%', #{keyword}, '%')
+          u.username LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+          OR u.nickname LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+          OR u.email LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
         )
       </if>
       <if test="role != null and role != ''">

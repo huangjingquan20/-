@@ -4,6 +4,7 @@ import com.xinqing.ai.mood.dto.CreateMoodRequest;
 import com.xinqing.ai.mood.dto.MoodOverviewResponse;
 import com.xinqing.ai.mood.mapper.MoodMapper;
 import com.xinqing.ai.mood.model.MoodLog;
+import com.xinqing.ai.security.SensitiveDataCipher;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -44,9 +45,11 @@ public class MoodService {
   );
 
   private final MoodMapper moodMapper;
+  private final SensitiveDataCipher sensitiveDataCipher;
 
-  public MoodService(MoodMapper moodMapper) {
+  public MoodService(MoodMapper moodMapper, SensitiveDataCipher sensitiveDataCipher) {
     this.moodMapper = moodMapper;
+    this.sensitiveDataCipher = sensitiveDataCipher;
   }
 
   @Transactional
@@ -57,6 +60,7 @@ public class MoodService {
         ? request.moodLabel().trim()
         : MOOD_LABELS.getOrDefault(code, "林间平和");
     int intensity = request.intensity() == null ? 3 : Math.max(1, Math.min(5, request.intensity()));
+    String plainNote = request.note() == null ? "" : request.note().trim();
 
     MoodLog record = new MoodLog();
     record.setUserId(userId);
@@ -64,8 +68,10 @@ public class MoodService {
     record.setMoodLabel(label);
     record.setIntensity(intensity);
     record.setTags(request.tags() == null ? "" : request.tags().trim());
-    record.setNote(request.note() == null ? "" : request.note().trim());
+    // 私人心情随笔使用 AES-256-GCM 加密后落库
+    record.setNote(plainNote.isEmpty() ? "" : sensitiveDataCipher.encrypt(plainNote));
     moodMapper.insert(record);
+    record.setNote(plainNote);
     record.setCreatedAt(LocalDateTime.now());
     return record;
   }
@@ -77,6 +83,11 @@ public class MoodService {
     LocalDate startDate = today.minusDays(days - 1L);
 
     List<MoodLog> recent = moodMapper.findRecentByUser(userId, startDate.atStartOfDay());
+    for (MoodLog item : recent) {
+      if (item.getNote() != null && !item.getNote().isEmpty()) {
+        item.setNote(sensitiveDataCipher.decrypt(item.getNote()));
+      }
+    }
     List<MoodLog> latest = moodMapper.findLatestByUser(userId);
     int totalCount = moodMapper.countByUser(userId);
 

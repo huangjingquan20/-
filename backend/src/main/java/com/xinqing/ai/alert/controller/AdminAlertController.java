@@ -3,6 +3,11 @@ package com.xinqing.ai.alert.controller;
 import com.xinqing.ai.alert.model.CrisisAlert;
 import com.xinqing.ai.alert.service.CrisisAlertService;
 import com.xinqing.ai.common.ApiResponse;
+import com.xinqing.ai.security.RequiresAdmin;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -14,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@RequiresAdmin
 @RestController
 @RequestMapping("/api/admin/alerts")
 public class AdminAlertController {
@@ -24,7 +30,13 @@ public class AdminAlertController {
     this.alertService = alertService;
   }
 
-  public record HandleAlertRequest(String status, String adminNote) {}
+  public record HandleAlertRequest(
+    @NotBlank(message = "处理状态不能为空")
+    @Pattern(regexp = "^(?i)(PENDING|FOLLOWED|IGNORED)$", message = "不支持的处理状态")
+    String status,
+    @Size(max = 500, message = "跟进备注不能超过 500 个字符")
+    String adminNote
+  ) {}
 
   @GetMapping
   public ApiResponse<CrisisAlertService.AlertDashboardResponse> list(
@@ -43,7 +55,7 @@ public class AdminAlertController {
   @PatchMapping("/{id}")
   public ApiResponse<Void> handle(
     @PathVariable Long id,
-    @RequestBody HandleAlertRequest request,
+    @Valid @RequestBody HandleAlertRequest request,
     @RequestAttribute(value = "username", required = false) String username
   ) {
     String operator = (username == null || username.isBlank()) ? "admin" : username;

@@ -8,6 +8,7 @@ import com.xinqing.ai.chat.dto.RenameConversationRequest;
 import com.xinqing.ai.chat.mapper.ChatMapper;
 import com.xinqing.ai.knowledge.model.KnowledgeArticle;
 import com.xinqing.ai.knowledge.service.ArticleService;
+import com.xinqing.ai.security.SensitiveDataCipher;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -47,19 +48,22 @@ public class ChatService {
   private final ArticleService articleService;
   private final EmotionAnalyzer emotionAnalyzer;
   private final ObjectMapper objectMapper;
+  private final SensitiveDataCipher sensitiveDataCipher;
 
   public ChatService(
     ChatMapper chatMapper,
     ChatClient chatClient,
     ArticleService articleService,
     EmotionAnalyzer emotionAnalyzer,
-    ObjectMapper objectMapper
+    ObjectMapper objectMapper,
+    SensitiveDataCipher sensitiveDataCipher
   ) {
     this.chatMapper = chatMapper;
     this.chatClient = chatClient;
     this.articleService = articleService;
     this.emotionAnalyzer = emotionAnalyzer;
     this.objectMapper = objectMapper;
+    this.sensitiveDataCipher = sensitiveDataCipher;
   }
 
   /** 一轮对话的上下文：会话标识、展示名称、本轮用户消息与陪伴模式。 */
@@ -137,13 +141,14 @@ public class ChatService {
     }
     List<Message> messages = new ArrayList<>(rows.size());
     for (ChatMapper.ConversationMessageRow row : rows) {
-      if (row.getContent() == null || row.getContent().isBlank()) {
+      String plain = decryptSafe(row.getContent());
+      if (plain == null || plain.isBlank()) {
         continue;
       }
       messages.add(
         switch (row.getRole().toLowerCase()) {
-          case "assistant", "model", "ai", "bot" -> new AssistantMessage(row.getContent());
-          default -> new UserMessage(row.getContent());
+          case "assistant", "model", "ai", "bot" -> new AssistantMessage(plain);
+          default -> new UserMessage(plain);
         }
       );
     }
@@ -176,12 +181,13 @@ public class ChatService {
     for (int i = start; i < rows.size(); i++) {
       ChatMapper.ConversationMessageRow row = rows.get(i);
       boolean isUser = !"assistant".equalsIgnoreCase(row.getRole());
+      String plain = decryptSafe(row.getContent());
       transcript
         .append(isUser ? "用户：" : "心晴：")
-        .append(row.getContent())
+        .append(plain == null ? "" : plain)
         .append("\n");
-      if (isUser) {
-        userTextOnly.append(row.getContent()).append(" ");
+      if (isUser && plain != null) {
+        userTextOnly.append(plain).append(" ");
       }
     }
 
@@ -277,7 +283,7 @@ public class ChatService {
     return chatMapper
       .findRecentMessages(conversationId, beforeId, limit)
       .stream()
-      .map(ChatService::toMessage)
+      .map(this::toMessage)
       .toList();
   }
 
@@ -295,7 +301,7 @@ public class ChatService {
     if (!"assistant".equalsIgnoreCase(last.getRole())) {
       throw new IllegalArgumentException("最后一条不是 AI 回复，无法重新生成");
     }
-    String lastUserMessage = chatMapper.findLastUserMessage(conversationId);
+    String lastUserMessage = decryptSafe(chatMapper.findLastUserMessage(conversationId));
     chatMapper.deleteMessage(last.getId());
     return new ConversationTicket(
       conversationId,
@@ -409,7 +415,7 @@ public class ChatService {
     );
   }
 
-  private static ConversationMessageResponse toMessage(ChatMapper.ConversationMessageRow row) {
+  private ConversationMessageResponse toMessage(ChatMapper.ConversationMessageRow row) {
     List<RelatedArticle> refs = List.of();
     if (row.getArticleId() != null && row.getArticleTitle() != null) {
       refs = List.of(
@@ -424,7 +430,7 @@ public class ChatService {
     return new ConversationMessageResponse(
       row.getId(),
       row.getRole(),
-      row.getContent(),
+      decryptSafe(row.getContent()),
       row.getCreatedAt(),
       refs
     );
@@ -457,8 +463,21 @@ public class ChatService {
     message.setConversationId(conversationId);
     message.setUserId(userId);
     message.setRole(role);
-    message.setContent(content);
+    // 心理咨询对话正文使用 AES-256-GCM 加密后落库
+    message.setContent(sensitiveDataCipher.encrypt(content));
     message.setArticleId(articleId);
     chatMapper.saveMessage(message);
+  }
+
+  private String decryptSafe(String value) {
+    if (value == null || sensitiveDataCipher == null) {
+      return value;
+    }
+    try {
+      return sensitiveDataCipher.decrypt(value);
+    } catch (Exception ex) {
+      log.warn("解密历史消息失败：{}", ex.getMessage());
+      return "[密文解密失败]";
+    }
   }
 }

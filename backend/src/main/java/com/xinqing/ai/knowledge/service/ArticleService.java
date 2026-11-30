@@ -1,23 +1,33 @@
 package com.xinqing.ai.knowledge.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.xinqing.ai.cache.RedisKeys;
+import com.xinqing.ai.cache.RedisSupport;
 import com.xinqing.ai.knowledge.mapper.ArticleMapper;
 import com.xinqing.ai.knowledge.mapper.CategoryMapper;
 import com.xinqing.ai.knowledge.model.KnowledgeArticle;
+import com.xinqing.ai.security.SqlLikeEscape;
+import java.time.Duration;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 public class ArticleService {
 
   private static final Logger log = LoggerFactory.getLogger(ArticleService.class);
+  private static final Duration ARTICLE_CACHE_TTL = Duration.ofMinutes(10);
+  private static final TypeReference<List<KnowledgeArticle>> ARTICLE_LIST_TYPE =
+    new TypeReference<>() {};
 
   private final ArticleMapper articleMapper;
   private final CategoryMapper categoryMapper;
+  private final RedisSupport redisSupport;
 
   /**
    * 心理咨询常见核心意图与领域的正则表达式及关联关键词库。
@@ -87,8 +97,18 @@ public class ArticleService {
   );
 
   public ArticleService(ArticleMapper articleMapper, CategoryMapper categoryMapper) {
+    this(articleMapper, categoryMapper, null);
+  }
+
+  @Autowired
+  public ArticleService(
+    ArticleMapper articleMapper,
+    CategoryMapper categoryMapper,
+    RedisSupport redisSupport
+  ) {
     this.articleMapper = articleMapper;
     this.categoryMapper = categoryMapper;
+    this.redisSupport = redisSupport;
   }
 
   /** 分类必须来自 knowledge_category 表，避免写进拼错的自定义分类。 */
@@ -97,11 +117,24 @@ public class ArticleService {
   }
 
   public List<KnowledgeArticle> findPublished() {
-    return articleMapper.findPublished();
+    if (redisSupport != null) {
+      Optional<List<KnowledgeArticle>> cached = redisSupport.getJson(
+        RedisKeys.KB_PUBLISHED_ARTICLES,
+        ARTICLE_LIST_TYPE
+      );
+      if (cached.isPresent()) {
+        return cached.get();
+      }
+    }
+    List<KnowledgeArticle> articles = articleMapper.findPublished();
+    if (redisSupport != null && articles != null) {
+      redisSupport.setJson(RedisKeys.KB_PUBLISHED_ARTICLES, articles, ARTICLE_CACHE_TTL);
+    }
+    return articles;
   }
 
   public List<KnowledgeArticle> findAll(String keyword, String category, String status) {
-    return articleMapper.findAll(keyword, category, status);
+    return articleMapper.findAll(SqlLikeEscape.escape(keyword), category, status);
   }
 
   public KnowledgeArticle findById(Long id) {
@@ -109,7 +142,23 @@ public class ArticleService {
   }
 
   public KnowledgeArticle findPublishedById(Long id) {
-    return articleMapper.findPublishedById(id);
+    if (id == null) {
+      return null;
+    }
+    if (redisSupport != null) {
+      Optional<KnowledgeArticle> cached = redisSupport.getJson(
+        RedisKeys.kbArticle(id),
+        KnowledgeArticle.class
+      );
+      if (cached.isPresent()) {
+        return cached.get();
+      }
+    }
+    KnowledgeArticle article = articleMapper.findPublishedById(id);
+    if (redisSupport != null && article != null) {
+      redisSupport.setJson(RedisKeys.kbArticle(id), article, ARTICLE_CACHE_TTL);
+    }
+    return article;
   }
 
   public KnowledgeArticle create(KnowledgeArticle article) {
@@ -120,6 +169,7 @@ public class ArticleService {
       article.setStatus("已发布");
     }
     articleMapper.insert(article);
+    evictArticleCaches(article.getId(), true);
     return article;
   }
 
@@ -130,15 +180,36 @@ public class ArticleService {
     }
     article.setId(id);
     articleMapper.update(article);
+    evictArticleCaches(id, true);
     return articleMapper.findById(id);
   }
 
   public boolean delete(Long id) {
-    return articleMapper.deleteById(id) > 0;
+    boolean deleted = articleMapper.deleteById(id) > 0;
+    if (deleted) {
+      evictArticleCaches(id, true);
+    }
+    return deleted;
   }
 
   public void incrementViews(Long id) {
     articleMapper.incrementViews(id);
+    evictArticleCaches(id, false);
+  }
+
+  private void evictArticleCaches(Long id, boolean evictOverview) {
+    if (redisSupport == null) {
+      return;
+    }
+    List<String> keys = new ArrayList<>();
+    keys.add(RedisKeys.KB_PUBLISHED_ARTICLES);
+    if (id != null) {
+      keys.add(RedisKeys.kbArticle(id));
+    }
+    if (evictOverview) {
+      keys.add(RedisKeys.ADMIN_OVERVIEW);
+    }
+    redisSupport.delete(keys.toArray(String[]::new));
   }
 
   /**
@@ -157,8 +228,8 @@ public class ArticleService {
       return List.of();
     }
 
-    // 1. 获取所有已发布的知识库文章
-    List<KnowledgeArticle> publishedArticles = articleMapper.findPublished();
+    // 1. 获取所有已发布的知识库文章（走 Redis 缓存，减少 AI 对话每次检索时的全表查询）
+    List<KnowledgeArticle> publishedArticles = findPublished();
     if (publishedArticles == null || publishedArticles.isEmpty()) {
       return List.of();
     }

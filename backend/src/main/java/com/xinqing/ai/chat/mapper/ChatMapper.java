@@ -218,9 +218,9 @@ public interface ChatMapper {
     <where>
       <if test="keyword != null and keyword != ''">
         AND (
-          u.username LIKE CONCAT('%', #{keyword}, '%')
-          OR c.title LIKE CONCAT('%', #{keyword}, '%')
-          OR c.name LIKE CONCAT('%', #{keyword}, '%')
+          u.username LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+          OR c.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+          OR c.name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
         )
       </if>
       <if test="activeOnly != null and activeOnly == true">
@@ -252,9 +252,9 @@ public interface ChatMapper {
     <where>
       <if test="keyword != null and keyword != ''">
         AND (
-          u.username LIKE CONCAT('%', #{keyword}, '%')
-          OR c.title LIKE CONCAT('%', #{keyword}, '%')
-          OR c.name LIKE CONCAT('%', #{keyword}, '%')
+          u.username LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+          OR c.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+          OR c.name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
         )
       </if>
       <if test="activeOnly != null and activeOnly == true">
@@ -288,9 +288,9 @@ public interface ChatMapper {
     <where>
       <if test="keyword != null and keyword != ''">
         AND (
-          u.username LIKE CONCAT('%', #{keyword}, '%')
-          OR c.title LIKE CONCAT('%', #{keyword}, '%')
-          OR c.name LIKE CONCAT('%', #{keyword}, '%')
+          u.username LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+          OR c.title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+          OR c.name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
         )
       </if>
       <if test="activeOnly != null and activeOnly == true">

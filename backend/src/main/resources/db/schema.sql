@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS sys_user (
     username VARCHAR(64) NOT NULL UNIQUE,
     email VARCHAR(128) NOT NULL UNIQUE,
     nickname VARCHAR(64),
-    phone VARCHAR(20),
+    phone VARCHAR(255),
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL DEFAULT 'USER',
     user_type INT NOT NULL DEFAULT 0 COMMENT '0普通用户 1管理员',
@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS chat_message (
     conversation_id BIGINT NOT NULL,
     user_id BIGINT NOT NULL,
     role VARCHAR(20) NOT NULL,
-    content TEXT NOT NULL,
+    content MEDIUMTEXT NOT NULL,
     article_id BIGINT NULL COMMENT '推荐的相关知识库文章ID',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_message_conversation (conversation_id, created_at)
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS mood_log (
     mood_label VARCHAR(32) NOT NULL,
     intensity INT NOT NULL DEFAULT 3 COMMENT '1-5情绪强度',
     tags VARCHAR(255) NULL COMMENT '逗号分隔的情绪触发标签',
-    note VARCHAR(500) NULL COMMENT '心情随笔',
+    note TEXT NULL COMMENT '心情随笔（AES-256-GCM 加密）',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_mood_user_time (user_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -98,12 +98,24 @@ CREATE TABLE IF NOT EXISTS crisis_alert (
     risk_level VARCHAR(20) NOT NULL DEFAULT 'HIGH' COMMENT 'HIGH高危危机 / MEDIUM中度情绪风险',
     emotion_code VARCHAR(32) NOT NULL DEFAULT 'crisis',
     emotion_label VARCHAR(32) NOT NULL DEFAULT '需要守护',
-    trigger_message VARCHAR(500) NOT NULL,
+    trigger_message TEXT NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING待处理 / FOLLOWED已跟进 / IGNORED已忽略',
-    admin_note VARCHAR(500) NULL,
+    admin_note TEXT NULL,
     handled_by VARCHAR(64) NULL,
     handled_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_alert_status_time (status, created_at),
     KEY idx_alert_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS security_audit_log (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    event_type VARCHAR(48) NOT NULL COMMENT '安全事件类型',
+    actor VARCHAR(64) NOT NULL COMMENT '操作者',
+    target VARCHAR(128) NOT NULL DEFAULT '-' COMMENT '目标对象',
+    client_ip VARCHAR(45) NOT NULL DEFAULT 'unknown' COMMENT '客户端IP',
+    detail VARCHAR(500) NULL COMMENT '事件摘要',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_audit_created (created_at),
+    KEY idx_audit_event (event_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

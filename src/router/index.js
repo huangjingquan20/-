@@ -33,6 +33,11 @@ const backendRoutes = [
         name: 'users',
         component: () => import('@/views/users.vue'),
       },
+      {
+        path: '/back/system',
+        name: 'system',
+        component: () => import('@/views/system.vue'),
+      },
     ],
   },
 ];

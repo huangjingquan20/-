@@ -1,24 +1,50 @@
 package com.xinqing.ai.knowledge.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.xinqing.ai.cache.RedisKeys;
+import com.xinqing.ai.cache.RedisSupport;
 import com.xinqing.ai.knowledge.mapper.CategoryMapper;
 import com.xinqing.ai.knowledge.model.CategoryNode;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CategoryService {
 
+  private static final Duration CATEGORY_TREE_TTL = Duration.ofMinutes(30);
+  private static final TypeReference<List<CategoryNode>> CATEGORY_TREE_TYPE =
+    new TypeReference<>() {};
+
   private final CategoryMapper categoryMapper;
+  private final RedisSupport redisSupport;
 
   public CategoryService(CategoryMapper categoryMapper) {
+    this(categoryMapper, null);
+  }
+
+  @Autowired
+  public CategoryService(CategoryMapper categoryMapper, RedisSupport redisSupport) {
     this.categoryMapper = categoryMapper;
+    this.redisSupport = redisSupport;
   }
 
   public List<CategoryNode> findTree() {
+    if (redisSupport != null) {
+      Optional<List<CategoryNode>> cached = redisSupport.getJson(
+        RedisKeys.KB_CATEGORY_TREE,
+        CATEGORY_TREE_TYPE
+      );
+      if (cached.isPresent()) {
+        return cached.get();
+      }
+    }
     List<CategoryNode> all = categoryMapper.findAll();
     Map<Long, CategoryNode> nodes = new HashMap<>();
     all.forEach(node -> nodes.put(node.getId(), node));
@@ -35,6 +61,9 @@ public class CategoryService {
       } else {
         parent.getChildren().add(node);
       }
+    }
+    if (redisSupport != null) {
+      redisSupport.setJson(RedisKeys.KB_CATEGORY_TREE, roots, CATEGORY_TREE_TTL);
     }
     return roots;
   }
@@ -61,6 +90,7 @@ public class CategoryService {
     if (deleted != null) {
       categoryMapper.restore(deleted.getId(), finalSort);
       deleted.setSort(finalSort);
+      evictCategoryCache(false);
       return deleted;
     }
     CategoryNode node = new CategoryNode();
@@ -68,6 +98,7 @@ public class CategoryService {
     node.setName(name);
     node.setSort(finalSort);
     categoryMapper.insert(node);
+    evictCategoryCache(false);
     return node;
   }
 
@@ -89,9 +120,11 @@ public class CategoryService {
     }
     int finalSort = sort == null ? (existing.getSort() == null ? 0 : existing.getSort()) : sort;
     categoryMapper.update(id, name, finalSort);
-    if (!existing.getName().equals(name)) {
+    boolean renamed = !existing.getName().equals(name);
+    if (renamed) {
       categoryMapper.renameArticlesCategory(existing.getName(), name);
     }
+    evictCategoryCache(renamed);
   }
 
   @Transactional
@@ -107,5 +140,17 @@ public class CategoryService {
       );
     }
     categoryMapper.softDelete(id);
+    evictCategoryCache(false);
+  }
+
+  private void evictCategoryCache(boolean alsoEvictArticles) {
+    if (redisSupport == null) {
+      return;
+    }
+    if (alsoEvictArticles) {
+      redisSupport.deleteByPattern(RedisKeys.KB_PATTERN);
+    } else {
+      redisSupport.delete(RedisKeys.KB_CATEGORY_TREE);
+    }
   }
 }

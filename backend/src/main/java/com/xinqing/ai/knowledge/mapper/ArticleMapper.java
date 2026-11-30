@@ -32,7 +32,7 @@ public interface ArticleMapper {
     FROM knowledge_article
     <where>
       <if test="keyword != null and keyword != ''">
-        AND title LIKE CONCAT('%', #{keyword}, '%')
+        AND title LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
       </if>
       <if test="category != null and category != ''">
         AND category = #{category}
