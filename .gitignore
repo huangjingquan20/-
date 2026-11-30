@@ -50,5 +50,9 @@ secrets.*
 credentials.*
 dataSources.local.xml
 
-# 本地私有笔记
+# 本地私有笔记与临时转储
 untitled-1.txt
+dump.rdb
+appendonlydir/
+*.dump
+*.sql.bak

@@ -11,10 +11,7 @@
       <div class="brand-wrap">
         <router-link to="/" class="brand" @click="handleLogoSecretTap">
           <img class="brand-mark" src="/logo.jpg" alt="心晴助手 Logo" />
-          <div>
-            <strong>心晴助手</strong>
-            <small>AI 心理陪伴空间</small>
-          </div>
+          <strong>心晴助手</strong>
         </router-link>
         <button
           class="secret-star-btn"
@@ -23,33 +20,6 @@
           @click="easterEggVisible = true"
         >
           ✦
-        </button>
-      </div>
-
-      <div class="header-tools">
-        <button class="tool-pill" type="button" @click="breathingVisible = true">
-          <span>🫧</span><span>呼吸仪</span>
-        </button>
-        <SoundscapeMixer />
-        <button class="tool-pill" type="button" @click="dissolverVisible = true">
-          <span>✨</span><span>烦恼粉碎</span>
-        </button>
-        <button
-          class="tool-pill insight-pill"
-          type="button"
-          :disabled="!conversationId"
-          title="为当前对话生成心灵复盘明信片"
-          @click="openInsightCapsule"
-        >
-          <span>💌</span><span>洞察胶囊</span>
-        </button>
-        <button
-          class="icon-pill"
-          type="button"
-          :title="nightMode ? '切回晨光模式' : '切换深夜静谧模式'"
-          @click="nightMode = !nightMode"
-        >
-          {{ nightMode ? '☀️' : '🌙' }}
         </button>
       </div>
 
@@ -175,6 +145,34 @@
             </div>
           </div>
 
+          <!-- 治愈随身工具条 -->
+          <div class="healing-toolbar">
+            <button class="tool-pill" type="button" @click="breathingVisible = true">
+              <span>🫧</span><span>呼吸仪</span>
+            </button>
+            <SoundscapeMixer />
+            <button class="tool-pill" type="button" @click="dissolverVisible = true">
+              <span>✨</span><span>烦恼粉碎</span>
+            </button>
+            <button
+              class="tool-pill insight-pill"
+              type="button"
+              :disabled="!conversationId"
+              title="为当前对话生成心灵复盘明信片"
+              @click="openInsightCapsule"
+            >
+              <span>💌</span><span>洞察胶囊</span>
+            </button>
+            <button
+              class="icon-pill"
+              type="button"
+              :title="nightMode ? '切回晨光模式' : '切换深夜静谧模式'"
+              @click="nightMode = !nightMode"
+            >
+              {{ nightMode ? '☀️ 晨光' : '🌙 深夜' }}
+            </button>
+          </div>
+
           <!-- 危机守护条（仅高风险关键词触发） -->
           <transition name="slide-down">
             <div v-if="crisisAlert" class="crisis-banner">
@@ -247,6 +245,8 @@
                   <div
                     v-for="refItem in message.references"
                     :key="refItem.id"
+                    v-tilt="{ max: 3, scale: 1.01 }"
+                    v-ripple
                     class="ref-card"
                     @click="openArticle(refItem.id)"
                   >
@@ -291,6 +291,7 @@
             <button
               v-for="suggestion in currentSuggestions"
               :key="suggestion"
+              v-ripple
               type="button"
               @click="sendMessage(suggestion)"
             >
@@ -308,7 +309,7 @@
               @input="autoResizeTextarea"
               @keydown.enter.exact.prevent="sendMessage(input)"
             />
-            <button class="send" type="submit" :disabled="!input.trim() || sending" title="发送">
+            <button v-ripple class="send" type="submit" :disabled="!input.trim() || sending" title="发送">
               <span>↑</span>
             </button>
           </form>
@@ -469,6 +470,11 @@ function switchMode(modeId) {
   if (modeId === 'night') {
     nightMode.value = true;
     activeAura.value = 'night';
+  } else {
+    nightMode.value = false;
+    if (activeAura.value === 'night') {
+      activeAura.value = 'calm';
+    }
   }
   const meta = COMPANION_MODES.find((m) => m.id === modeId);
   if (meta) {
@@ -1150,17 +1156,17 @@ onUnmounted(() => {
   animation-delay: -11s;
 }
 
-/* 顶栏 */
+/* 顶栏（与首页完全对齐） */
 .chat-header {
   position: relative;
   z-index: 5;
   display: flex;
-  height: 68px;
+  height: 76px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 0 max(3vw, 22px);
+  padding: 0 max(6.5vw, 28px);
   background: var(--panel-bg);
   backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border-soft);
@@ -1176,22 +1182,20 @@ onUnmounted(() => {
   gap: 10px;
   color: inherit;
   text-decoration: none;
+  font-size: 20px;
+  letter-spacing: -0.2px;
 }
 .brand-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   object-fit: cover;
-  box-shadow: 0 4px 12px rgba(42, 122, 112, 0.2);
+  box-shadow: 0 4px 14px rgba(42, 118, 108, 0.16);
 }
 .brand strong {
   display: block;
-  font-size: 16px;
+  font-size: 20px;
   color: var(--text-main);
-}
-.brand small {
-  font-size: 10px;
-  color: var(--text-sub);
 }
 .secret-star-btn {
   width: 26px;
@@ -1209,22 +1213,29 @@ onUnmounted(() => {
   background: rgba(230, 166, 55, 0.14);
 }
 
-.header-tools {
+.healing-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 28px;
+  border-bottom: 1px solid var(--border-soft);
+  background: rgba(248, 252, 251, 0.55);
+}
+.night-mode .healing-toolbar {
+  background: rgba(13, 24, 32, 0.45);
 }
 .tool-pill,
 .icon-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 12px;
+  padding: 5px 11px;
   border-radius: 999px;
   border: 1px solid var(--border-soft);
-  background: rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.72);
   color: var(--text-main);
-  font-size: 12.5px;
+  font-size: 12px;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -1254,27 +1265,44 @@ onUnmounted(() => {
 .public-nav {
   display: flex;
   align-items: center;
-  gap: 22px;
-  font-size: 14px;
+  gap: 30px;
 }
 .public-nav a {
-  color: var(--text-sub);
+  color: #3b535b;
   text-decoration: none;
+  font-size: 14.5px;
   font-weight: 500;
   transition: color 0.2s;
 }
+.night-mode .public-nav a {
+  color: var(--text-sub);
+}
 .public-nav a:hover,
 .public-nav a.active {
-  color: var(--xq-teal);
+  color: #2b7f73;
+}
+.night-mode .public-nav a:hover,
+.night-mode .public-nav a.active {
+  color: #7ee2d1;
 }
 .public-nav .logout {
-  padding: 7px 15px;
-  border: 0;
+  padding: 8px 18px;
+  border: 1px solid rgba(58, 148, 134, 0.2);
   border-radius: 999px;
-  color: #fff;
-  background: linear-gradient(135deg, #43a192, #2b7b70);
-  font-size: 12.5px;
+  color: #2e665f;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(8px);
+  font-size: 13.5px;
   cursor: pointer;
+  transition: background 0.2s;
+}
+.public-nav .logout:hover {
+  background: rgba(255, 255, 255, 0.95);
+}
+.night-mode .public-nav .logout {
+  color: #cbece6;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(126, 226, 209, 0.25);
 }
 
 /* 主体玻璃容器 */
@@ -2017,6 +2045,21 @@ onUnmounted(() => {
   .disclaimer {
     margin-left: 16px;
     margin-right: 16px;
+  }
+}
+
+.message-row {
+  animation: xqMsgPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes xqMsgPop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 </style>

@@ -46,7 +46,7 @@
     <!-- 1. 引擎健康概览（4 张轻量化指标卡） -->
     <div class="kpi-grid">
       <!-- 卡 1：运行模式与延迟 -->
-      <div class="kpi-card" :class="engine?.connected ? 'teal' : 'amber'">
+      <div v-tilt="{ max: 3.6, scale: 1.012 }" class="kpi-card" :class="engine?.connected ? 'teal' : 'amber'">
         <div class="kpi-top">
           <span class="kpi-label">引擎运行模式</span>
           <span class="status-pill" :class="engine?.connected ? 'online' : 'degraded'">
@@ -56,7 +56,7 @@
         </div>
         <div class="kpi-value">
           <template v-if="engine?.connected">
-            {{ engine.latencyMs ?? 1 }}<small>ms</small>
+            <CountUpNumber :value="engine.latencyMs ?? 1" /><small>ms</small>
           </template>
           <template v-else>兜底中</template>
         </div>
@@ -69,10 +69,10 @@
       </div>
 
       <!-- 卡 2：内存水位 -->
-      <div class="kpi-card sky">
+      <div v-tilt="{ max: 3.6, scale: 1.012 }" class="kpi-card sky">
         <div class="kpi-top">
           <span class="kpi-label">内存水位</span>
-          <span class="kpi-chip">{{ (engine?.memoryUsagePercent ?? 0).toFixed(1) }}%</span>
+          <span class="kpi-chip"><CountUpNumber :value="engine?.memoryUsagePercent ?? 0" :decimals="1" />%</span>
         </div>
         <div class="kpi-value">
           {{ engine?.connected ? engine.usedMemoryHuman || '0B' : '--' }}
@@ -93,7 +93,7 @@
       </div>
 
       <!-- 卡 3：缓存命中率 -->
-      <div class="kpi-card violet">
+      <div v-tilt="{ max: 3.6, scale: 1.012 }" class="kpi-card violet">
         <div class="kpi-top">
           <span class="kpi-label">业务缓存命中率</span>
           <span class="kpi-chip violet">
@@ -101,7 +101,7 @@
           </span>
         </div>
         <div class="kpi-value">
-          {{ (engine?.hitRate ?? 0).toFixed(1) }}<small>%</small>
+          <CountUpNumber :value="engine?.hitRate ?? 0" :decimals="1" /><small>%</small>
         </div>
         <div class="kpi-foot">
           <span>命中 <b>{{ engine?.cacheHits ?? 0 }}</b></span>
@@ -111,13 +111,13 @@
       </div>
 
       <!-- 卡 4：当前业务 Key 总数 -->
-      <div class="kpi-card amber">
+      <div v-tilt="{ max: 3.6, scale: 1.012 }" class="kpi-card amber">
         <div class="kpi-top">
           <span class="kpi-label">当前业务 Key 总数</span>
           <span class="kpi-chip amber">xq:*</span>
         </div>
         <div class="kpi-value">
-          {{ engine?.totalAppKeys ?? 0 }}<small>个</small>
+          <CountUpNumber :value="engine?.totalAppKeys ?? 0" /><small>个</small>
         </div>
         <div class="kpi-foot">
           <span>认证 {{ domains?.auth?.keyCount ?? 0 }}</span>
@@ -422,7 +422,13 @@
         <span>上次巡检：{{ lastCheckedText }}</span>
       </div>
       <div class="deps-grid">
-        <div v-for="dep in dependencies" :key="dep.id" class="dep-card" :class="depStatusClass(dep.status)">
+        <div
+          v-for="dep in dependencies"
+          :key="dep.id"
+          v-tilt="{ max: 2.8, scale: 1.01 }"
+          class="dep-card"
+          :class="depStatusClass(dep.status)"
+        >
           <div class="dep-top">
             <div class="dep-name-wrap">
               <span class="dep-dot" :class="depStatusClass(dep.status)" />
@@ -485,6 +491,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh } from '@element-plus/icons-vue';
 import { request } from '../utils/api';
+import CountUpNumber from '../components/CountUpNumber.vue';
 
 const DOMAIN_TABS = [
   { value: 'all', label: '全部 xq:*' },

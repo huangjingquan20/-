@@ -43,6 +43,7 @@
         </el-form-item>
         <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
         <el-button
+          v-ripple
           class="login-button"
           size="large"
           type="primary"

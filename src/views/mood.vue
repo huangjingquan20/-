@@ -30,21 +30,21 @@
           <p>把情绪具象成天气，你会更早看见自己的疲惫，也更容易珍藏那些微小的晴朗。</p>
         </div>
         <div class="kpi-strip">
-          <div class="kpi-pill">
+          <div v-tilt="{ max: 4.5, scale: 1.02 }" class="kpi-pill">
             <span>连续打卡</span>
-            <strong>{{ overview?.streakDays ?? 0 }} <small>天</small></strong>
+            <strong><CountUpNumber :value="overview?.streakDays ?? 0" /> <small>天</small></strong>
           </div>
-          <div class="kpi-pill">
+          <div v-tilt="{ max: 4.5, scale: 1.02 }" class="kpi-pill">
             <span>近14天晴朗值</span>
-            <strong>{{ overview?.averageEnergy ? overview.averageEnergy.toFixed(0) : '--' }}</strong>
+            <strong><CountUpNumber :value="overview?.averageEnergy ?? null" /></strong>
           </div>
-          <div class="kpi-pill">
+          <div v-tilt="{ max: 4.5, scale: 1.02 }" class="kpi-pill">
             <span>主导天气</span>
             <strong>{{ overview?.dominantMoodLabel || '尚未记录' }}</strong>
           </div>
-          <div class="kpi-pill">
+          <div v-tilt="{ max: 4.5, scale: 1.02 }" class="kpi-pill">
             <span>累计心迹</span>
-            <strong>{{ overview?.totalCount ?? 0 }}</strong>
+            <strong><CountUpNumber :value="overview?.totalCount ?? 0" /></strong>
           </div>
         </div>
       </section>
@@ -61,6 +61,8 @@
             <button
               v-for="item in MOOD_OPTIONS"
               :key="item.code"
+              v-tilt="{ max: 6, scale: 1.03 }"
+              v-ripple
               type="button"
               class="mood-tile"
               :class="{ selected: form.moodCode === item.code }"
@@ -118,12 +120,35 @@
           </div>
 
           <div class="checkin-actions">
-            <button class="submit-mood-btn" type="button" :disabled="submitting" @click="submitMood">
+            <button
+              ref="submitBtnRef"
+              v-ripple
+              class="submit-mood-btn"
+              type="button"
+              :disabled="submitting"
+              @click="submitMood"
+            >
               {{ submitting ? '保存中…' : '✨ 记录此刻心情' }}
             </button>
-            <button class="chat-link-btn" type="button" @click="talkAboutCurrentMood">
+            <button v-ripple class="chat-link-btn" type="button" @click="talkAboutCurrentMood">
               带着此刻心情去聊一聊 →
             </button>
+          </div>
+
+          <!-- 打卡庆祝微粒子层 -->
+          <div class="spark-layer" aria-hidden="true">
+            <span
+              v-for="sp in sparks"
+              :key="sp.id"
+              class="mood-spark"
+              :style="{
+                left: `${sp.x}px`,
+                top: `${sp.y}px`,
+                '--tx': `${sp.tx}px`,
+                '--ty': `${sp.ty}px`,
+                background: sp.color,
+              }"
+            />
           </div>
         </section>
 
@@ -150,8 +175,17 @@
                   </linearGradient>
                 </defs>
                 <line v-for="y in [30, 80, 130, 175]" :key="y" x1="16" :y1="y" x2="624" :y2="y" stroke="rgba(58,148,134,0.1)" stroke-dasharray="4 4" />
-                <path v-if="svgArea" :d="svgArea" fill="url(#moodAreaGrad)" />
-                <path v-if="svgLine" :d="svgLine" fill="none" stroke="#3a9486" stroke-width="3.2" stroke-linecap="round" />
+                <path v-if="svgArea" :d="svgArea" fill="url(#moodAreaGrad)" class="mood-area-fade" />
+                <path
+                  v-if="svgLine"
+                  :key="curveKey"
+                  :d="svgLine"
+                  fill="none"
+                  stroke="#3a9486"
+                  stroke-width="3.2"
+                  stroke-linecap="round"
+                  class="mood-line-draw"
+                />
                 <g v-for="pt in plotPoints" :key="pt.date">
                   <circle
                     v-if="pt.count > 0"
@@ -222,7 +256,12 @@
         </div>
 
         <div v-if="overview?.records?.length" class="record-grid">
-          <article v-for="rec in overview.records" :key="rec.id" class="record-item">
+          <article
+            v-for="rec in overview.records"
+            :key="rec.id"
+            v-tilt="{ max: 3, scale: 1.01 }"
+            class="record-item"
+          >
             <div class="record-top">
               <span
                 class="record-mood-pill"
@@ -256,9 +295,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import CountUpNumber from '../components/CountUpNumber.vue';
 import {
   createMoodLog,
   deleteMoodLog,
@@ -352,9 +392,42 @@ function formatDateTime(value) {
   });
 }
 
+const submitBtnRef = ref(null);
+const sparks = ref([]);
+const curveKey = ref(0);
+let sparkSeq = 1;
+let sparkTimer = null;
+
+function burstMoodSparks() {
+  const btn = submitBtnRef.value;
+  if (!btn) return;
+  const rect = btn.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const palette = [findMoodMeta(form.moodCode).color, '#3a9486', '#e6a637', '#78cfc0', '#fcd34d'];
+  const batch = Array.from({ length: 16 }, (_, i) => {
+    const angle = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
+    const dist = 46 + Math.random() * 68;
+    return {
+      id: sparkSeq++,
+      x: cx,
+      y: cy,
+      tx: Math.round(Math.cos(angle) * dist),
+      ty: Math.round(Math.sin(angle) * dist - 14),
+      color: palette[i % palette.length],
+    };
+  });
+  sparks.value = batch;
+  window.clearTimeout(sparkTimer);
+  sparkTimer = window.setTimeout(() => {
+    sparks.value = [];
+  }, 820);
+}
+
 async function loadOverview() {
   try {
     overview.value = await fetchMoodOverview(14);
+    curveKey.value += 1;
   } catch (err) {
     ElMessage.error(err.message || '情绪手账加载失败');
   }
@@ -370,6 +443,7 @@ async function submitMood() {
       tags: selectedTags.value.join(','),
       note: form.note.trim(),
     });
+    burstMoodSparks();
     soundscape.playChime(528, 1.4);
     ElMessage.success('今日情绪已温柔收录 ✨');
     form.note = '';
@@ -380,6 +454,10 @@ async function submitMood() {
     submitting.value = false;
   }
 }
+
+onUnmounted(() => {
+  window.clearTimeout(sparkTimer);
+});
 
 async function removeRecord(id) {
   try {
@@ -460,8 +538,8 @@ onMounted(loadOverview);
   position: sticky;
   top: 0;
   z-index: 10;
-  height: 74px;
-  padding: 0 max(6vw, 24px);
+  height: 76px;
+  padding: 0 max(6.5vw, 28px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -475,28 +553,30 @@ onMounted(loadOverview);
   gap: 10px;
   color: var(--xq-ink);
   text-decoration: none;
+  font-size: 20px;
+  letter-spacing: -0.2px;
 }
 .brand img {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
+  border-radius: 11px;
   object-fit: cover;
+  box-shadow: 0 4px 14px rgba(42, 118, 108, 0.16);
 }
 .brand strong {
   display: block;
-  font-size: 17px;
+  font-size: 20px;
 }
 .brand small {
-  font-size: 10.5px;
-  color: var(--xq-muted);
+  display: none;
 }
 .sanctuary-header nav {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 30px;
 }
 .sanctuary-header nav a {
-  color: var(--xq-ink-soft);
+  color: #3b535b;
   text-decoration: none;
   font-size: 14.5px;
   font-weight: 500;
@@ -504,17 +584,21 @@ onMounted(loadOverview);
 }
 .sanctuary-header nav a:hover,
 .sanctuary-header nav a.active {
-  color: var(--xq-teal-deep);
+  color: #2b7f73;
 }
 .logout-btn {
-  padding: 8px 16px;
-  border: 0;
+  padding: 8px 18px;
+  border: 1px solid rgba(58, 148, 134, 0.2);
   border-radius: 999px;
-  background: var(--xq-teal-soft);
-  color: var(--xq-teal-deep);
-  font-size: 13px;
-  font-weight: 600;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(8px);
+  color: #2e665f;
+  font-size: 13.5px;
   cursor: pointer;
+  transition: background 0.2s;
+}
+.logout-btn:hover {
+  background: rgba(255, 255, 255, 0.95);
 }
 
 .mood-main {
@@ -928,6 +1012,48 @@ onMounted(loadOverview);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+}
+.mood-line-draw {
+  stroke-dasharray: 1600;
+  stroke-dashoffset: 1600;
+  animation: xqDrawPath 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.mood-area-fade {
+  animation: xqAreaFadeIn 0.9s ease both;
+}
+@keyframes xqAreaFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.spark-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+}
+.mood-spark {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  margin-top: -4px;
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgba(58, 148, 134, 0.35);
+  animation: xqMoodSpark 0.78s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes xqMoodSpark {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--tx), var(--ty), 0) scale(0.2);
+    opacity: 0;
+  }
 }
 .ask-ai-link:hover {
   color: var(--xq-teal-deep);

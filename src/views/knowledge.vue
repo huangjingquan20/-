@@ -41,6 +41,7 @@
       <!-- 分类过滤条 -->
       <div class="category-bar">
         <button
+          v-ripple
           type="button"
           class="cat-tab"
           :class="{ active: !category }"
@@ -51,6 +52,7 @@
         <button
           v-for="item in categories"
           :key="item"
+          v-ripple
           type="button"
           class="cat-tab"
           :class="{ active: category === item }"
@@ -78,7 +80,9 @@
         <!-- 精选头条卡片（仅在「全部」且未输入搜索词时展示） -->
         <article
           v-if="featuredArticle"
-          class="featured-card"
+          v-tilt="{ max: 2.6, scale: 1.008 }"
+          v-ripple
+          class="featured-card card-reveal"
           @click="openArticle(featuredArticle)"
         >
           <div class="featured-cover">
@@ -108,9 +112,12 @@
         <!-- 文章列表网格 -->
         <div class="article-grid">
           <article
-            v-for="item in gridArticles"
+            v-for="(item, idx) in gridArticles"
             :key="item.id"
-            class="article-card"
+            v-tilt="{ max: 3.8, scale: 1.015 }"
+            v-ripple
+            class="article-card card-reveal"
+            :style="{ '--stagger': `${Math.min(idx, 8) * 55}ms` }"
             @click="openArticle(item)"
           >
             <div class="card-cover">
@@ -199,7 +206,7 @@
 
         <footer class="reader-footer">
           <span class="footer-hint">读完有共鸣或想结合自身情况聊一聊？</span>
-          <button class="ask-ai-btn" type="button" @click="askAiAboutArticle">
+          <button v-ripple class="ask-ai-btn" type="button" @click="askAiAboutArticle">
             和心晴聊聊这篇内容 →
           </button>
         </footer>
@@ -373,8 +380,8 @@ onMounted(() => {
   position: sticky;
   top: 0;
   z-index: 20;
-  height: 72px;
-  padding: 0 max(6vw, 24px);
+  height: 76px;
+  padding: 0 max(6.5vw, 28px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -388,21 +395,23 @@ onMounted(() => {
   gap: 10px;
   color: #1f333a;
   text-decoration: none;
-  font-size: 19px;
+  font-size: 20px;
+  letter-spacing: -0.2px;
 }
 .brand img {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   object-fit: cover;
+  box-shadow: 0 4px 14px rgba(42, 118, 108, 0.16);
 }
 .public-header nav {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 30px;
 }
 .public-header nav a {
-  color: #566e75;
+  color: #3b535b;
   text-decoration: none;
   font-size: 14.5px;
   font-weight: 500;
@@ -410,23 +419,28 @@ onMounted(() => {
 }
 .public-header nav a:hover,
 .public-header nav a.active {
-  color: #2c7f73;
+  color: #2b7f73;
 }
 .logout {
-  padding: 8px 16px;
-  border: 0;
+  padding: 8px 18px;
+  border: 1px solid rgba(58, 148, 134, 0.2);
   border-radius: 999px;
-  color: #2a7066;
-  background: #eaf5f3;
-  font-size: 13px;
-  font-weight: 600;
+  color: #2e665f;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(8px);
+  font-size: 13.5px;
   cursor: pointer;
+  transition: background 0.2s;
+}
+.logout:hover {
+  background: rgba(255, 255, 255, 0.95);
 }
 .register {
-  padding: 8px 20px;
+  padding: 9px 22px;
   border-radius: 999px;
   color: #fff !important;
   background: #3a9486;
+  box-shadow: 0 6px 18px rgba(58, 148, 134, 0.24);
 }
 
 .knowledge-main {
@@ -863,6 +877,9 @@ onMounted(() => {
 }
 .ask-ai-btn:hover {
   background: #2d7d71;
+}
+.card-reveal {
+  animation: xqRiseIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) var(--stagger, 0ms) both;
 }
 
 @media (max-width: 920px) {

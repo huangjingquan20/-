@@ -192,6 +192,130 @@ textarea {
   }
 }
 
+/* 全局路由柔焦淡入转场 */
+.xq-page-enter-active,
+.xq-page-leave-active {
+  transition:
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.xq-page-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.xq-page-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+.xq-subpage-enter-active,
+.xq-subpage-leave-active {
+  transition:
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.xq-subpage-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.xq-subpage-leave-to {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+/* v-tilt 卡片 3D 微倾 + 随鼠标柔光斑 */
+.xq-tilt-card {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s ease,
+    border-color 0.22s ease;
+}
+.xq-tilt-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--xq-glare, 0);
+  background: radial-gradient(
+    360px circle at var(--xq-mx, 50%) var(--xq-my, 50%),
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(58, 148, 134, 0.08) 42%,
+    transparent 74%
+  );
+  transition: opacity 0.24s ease;
+}
+
+/* v-ripple 组件内水波涟漪 */
+.xq-ripple-host {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.xq-ripple-wave {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.5) 0%, rgba(58, 148, 134, 0.22) 70%, transparent 100%);
+  transform: scale(0);
+  animation: xqRippleExpand 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes xqRippleExpand {
+  0% {
+    transform: scale(0);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* SVG 折线描绘动画与柱状图生长动画 */
+@keyframes xqDrawPath {
+  from {
+    stroke-dashoffset: 1600;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes xqBarGrow {
+  from {
+    transform: scaleY(0);
+    opacity: 0.35;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+@keyframes xqBtnShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  35%,
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xq-page-enter-active,
+  .xq-page-leave-active,
+  .xq-subpage-enter-active,
+  .xq-subpage-leave-active,
+  .xq-tilt-card,
+  .xq-ripple-wave {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 @media (max-width: 600px) {
   .page-heading {
     flex-direction: column;

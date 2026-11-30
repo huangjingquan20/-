@@ -5,7 +5,11 @@
       <Navbar />
       <main class="admin-main">
         <div class="admin-container">
-          <router-view />
+          <router-view v-slot="{ Component, route }">
+            <Transition name="xq-subpage" mode="out-in">
+              <component :is="Component" :key="route.path" />
+            </Transition>
+          </router-view>
         </div>
       </main>
     </div>

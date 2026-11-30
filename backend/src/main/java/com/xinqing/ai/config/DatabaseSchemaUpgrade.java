@@ -222,48 +222,6 @@ public class DatabaseSchemaUpgrade implements CommandLineRunner {
       );
       log.info("已自动创建 crisis_alert 情绪与危机预警表");
     }
-
-    Integer existingAlerts = jdbcTemplate.queryForObject(
-      "SELECT COUNT(*) FROM crisis_alert",
-      Integer.class
-    );
-    if (existingAlerts != null && existingAlerts == 0 && tableExists("sys_user")) {
-      Long demoUserId = jdbcTemplate
-        .query(
-          "SELECT id FROM sys_user WHERE username = 'user' LIMIT 1",
-          (rs, rowNum) -> rs.getLong("id")
-        )
-        .stream()
-        .findFirst()
-        .orElse(null);
-      Long latestConvId = null;
-      if (demoUserId != null && tableExists("conversation")) {
-        latestConvId = jdbcTemplate
-          .query(
-            "SELECT id FROM conversation WHERE user_id = ? ORDER BY id DESC LIMIT 1",
-            (rs, rowNum) -> rs.getLong("id"),
-            demoUserId
-          )
-          .stream()
-          .findFirst()
-          .orElse(null);
-      }
-      if (demoUserId != null) {
-        jdbcTemplate.update(
-          """
-          INSERT INTO crisis_alert (user_id, conversation_id, risk_level, emotion_code, emotion_label, trigger_message, status, admin_note, handled_by, handled_at, created_at)
-          VALUES
-            (?, ?, 'MEDIUM', 'insomnia', '深夜未眠', '最近连续好几天凌晨三点都睡不着，心里很慌感觉快撑不住了。', 'PENDING', NULL, NULL, NULL, DATE_SUB(NOW(), INTERVAL 3 HOUR)),
-            (?, ?, 'MEDIUM', 'anxious',  '微风紧绷', '汇报压力太大，呼吸发紧，一直在内耗。', 'FOLLOWED', '已核查对话上下文，AI 已推送 4-7-8 呼吸引导与减压文章，用户后续情绪趋于平稳。', 'admin', DATE_SUB(NOW(), INTERVAL 1 DAY), DATE_SUB(NOW(), INTERVAL 2 DAY))
-          """,
-          demoUserId,
-          latestConvId,
-          demoUserId,
-          latestConvId
-        );
-        log.info("已初始化 2 条情绪预警示例记录");
-      }
-    }
   }
 
   private void ensureMoodLogTable() {

@@ -61,6 +61,7 @@
         </el-form-item>
         <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
         <el-button
+          v-ripple
           class="register-button"
           size="large"
           type="primary"

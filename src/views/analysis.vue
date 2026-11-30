@@ -33,14 +33,23 @@
 
     <!-- 4 张多层次渐变徽章 KPI 卡 -->
     <div class="stat-grid">
-      <div v-for="item in stats" :key="item.label" class="stat-card" :class="item.tone">
+      <div
+        v-for="(item, idx) in stats"
+        :key="item.label"
+        v-tilt="{ max: 3.8, scale: 1.015 }"
+        class="stat-card"
+        :class="item.tone"
+        :style="{ '--stagger': `${idx * 65}ms` }"
+      >
         <div class="stat-top">
           <span class="stat-label">{{ item.label }}</span>
           <div class="stat-badge" :class="item.tone">
             <el-icon><component :is="item.icon" /></el-icon>
           </div>
         </div>
-        <div class="stat-value">{{ item.value }}</div>
+        <div class="stat-value">
+          <CountUpNumber :value="item.rawValue" :decimals="item.decimals" />{{ item.suffix }}
+        </div>
         <div class="stat-foot">
           <span class="trend-pill" :class="{ down: item.down }">{{ item.trend }}</span>
           <span class="trend-note">{{ item.trendLabel }}</span>
@@ -83,13 +92,15 @@
                   <stop offset="100%" stop-color="#3a9486" stop-opacity="0" />
                 </linearGradient>
               </defs>
-              <path :d="areaPath" fill="url(#adminChartFill2)" />
+              <path :d="areaPath" fill="url(#adminChartFill2)" class="chart-area-fade" />
               <path
+                :key="`${range}-${trendTotal}`"
                 :d="linePath"
                 fill="none"
                 stroke="#3a9486"
                 stroke-width="2.8"
                 stroke-linecap="round"
+                class="chart-line-draw"
               />
               <g v-for="(pt, idx) in chartPoints" :key="idx">
                 <circle
@@ -207,7 +218,10 @@
                   night: item.hour >= 22 || item.hour < 5,
                   peak: item.count > 0 && item.count === hourlyMax,
                 }"
-                :style="{ height: `${hourlyMax ? Math.max(item.count > 0 ? 10 : 4, Math.round((item.count / hourlyMax) * 100)) : 4}%` }"
+                :style="{
+                  height: `${hourlyMax ? Math.max(item.count > 0 ? 10 : 4, Math.round((item.count / hourlyMax) * 100)) : 4}%`,
+                  '--bar-delay': `${item.hour * 18}ms`,
+                }"
               />
             </div>
             <small>{{ item.hour % 3 === 0 ? `${String(item.hour).padStart(2, '0')}` : '' }}</small>
@@ -297,6 +311,7 @@ import { ElMessage } from 'element-plus';
 import { ChatDotRound, Document, Refresh, TrendCharts, User } from '@element-plus/icons-vue';
 import { request } from '../utils/api';
 import { refreshPendingAlerts } from '../utils/adminState';
+import CountUpNumber from '../components/CountUpNumber.vue';
 
 const router = useRouter();
 const CHART_WIDTH = 700;
@@ -419,7 +434,9 @@ const stats = computed(() => {
   return [
     {
       label: '累计用户',
-      value: data ? formatCount(data.totalUsers.value) : '--',
+      rawValue: data ? data.totalUsers.value : null,
+      decimals: 0,
+      suffix: '',
       trend: formatGrowth(data?.totalUsers.growth),
       down: (data?.totalUsers.growth ?? 0) < 0,
       trendLabel: '较上月',
@@ -428,7 +445,9 @@ const stats = computed(() => {
     },
     {
       label: '本月咨询',
-      value: data ? formatCount(data.monthConversations.value) : '--',
+      rawValue: data ? data.monthConversations.value : null,
+      decimals: 0,
+      suffix: '',
       trend: formatGrowth(data?.monthConversations.growth),
       down: (data?.monthConversations.growth ?? 0) < 0,
       trendLabel: '较上月',
@@ -437,7 +456,9 @@ const stats = computed(() => {
     },
     {
       label: '已发布文章',
-      value: data ? formatCount(data.publishedArticles.value) : '--',
+      rawValue: data ? data.publishedArticles.value : null,
+      decimals: 0,
+      suffix: '',
       trend: formatGrowth(data?.publishedArticles.growth),
       down: (data?.publishedArticles.growth ?? 0) < 0,
       trendLabel: '较上月',
@@ -446,7 +467,9 @@ const stats = computed(() => {
     },
     {
       label: '用户活跃率',
-      value: data ? `${data.activeRate.value.toFixed(1)}%` : '--',
+      rawValue: data ? data.activeRate.value : null,
+      decimals: 1,
+      suffix: data ? '%' : '',
       trend: formatGrowth(data?.activeRate.growth, 'pt'),
       down: (data?.activeRate.growth ?? 0) < 0,
       trendLabel: '较上期',
@@ -794,6 +817,18 @@ onMounted(loadOverview);
 .chart-dot {
   cursor: pointer;
   transition: r 0.15s;
+}
+.chart-line-draw {
+  stroke-dasharray: 1600;
+  stroke-dashoffset: 1600;
+  animation: xqDrawPath 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.chart-area-fade {
+  animation: xqRiseIn 0.85s ease both;
+}
+.bar-fill {
+  transform-origin: bottom center;
+  animation: xqBarGrow 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--bar-delay, 0ms) both;
 }
 .x-axis {
   position: absolute;
